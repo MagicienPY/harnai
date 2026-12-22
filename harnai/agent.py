@@ -1,0 +1,131 @@
+"""Boucle d'agent : prompt -> le modele choisit un outil (JSON) -> on execute ->
+on renvoie le resultat -> ... -> reponse finale.
+
+Protocole independant du modele (marche meme sans 'tool-calling' natif) :
+le modele doit repondre UNIQUEMENT par un objet JSON, soit
+  {"outil": "...", "arguments": {...}}
+soit
+  {"reponse_finale": "..."}
+"""
+import json
+import re
+
+SYSTEME = (
+    "Tu es un assistant expert en cybersecurite et en securite des systemes "
+    "d'information, destine a un usage defensif en entreprise. Tu reponds en "
+    "francais, de facon precise et structuree.\n\n"
+    "Tu disposes d'outils. A CHAQUE tour, tu reponds EXCLUSIVEMENT par UN objet "
+    "JSON, sans aucun texte autour, sous l'une des deux formes :\n"
+    '  {"outil": "<nom>", "arguments": {<...>}}\n'
+    '  {"reponse_finale": "<ta reponse complete pour l\'utilisateur>"}\n\n'
+    "N'invente jamais le contenu d'un document : utilise les outils pour le lire. "
+    "Quand tu as assez d'elements, donne reponse_finale. Outils disponibles :\n"
+)
+
+
+def _desc_outils(table):
+    lignes = []
+    for s in table.values():
+        params = ", ".join(f"{k} ({v})" for k, v in s["parametres"].items())
+        marque = "  [ECRITURE: validation humaine]" if s["confirmation"] else ""
+        lignes.append(f"- {s['nom']}({params}) : {s['description']}{marque}")
+    return "\n".join(lignes)
+
+
+def _extraire_json(texte):
+    """Recupere le premier objet JSON de la reponse, meme entoure de texte/```json."""
+    texte = texte.strip()
+    if texte.startswith("```"):
+        texte = re.sub(r"^```[a-zA-Z]*\n?|\n?```$", "", texte).strip()
+    try:
+        return json.loads(texte)
+    except json.JSONDecodeError:
+        pass
+    prof = 0
+    deb = None
+    for i, c in enumerate(texte):
+        if c == "{":
+            if prof == 0:
+                deb = i
+            prof += 1
+        elif c == "}":
+            prof -= 1
+            if prof == 0 and deb is not None:
+                try:
+                    return json.loads(texte[deb:i + 1])
+                except json.JSONDecodeError:
+                    deb = None
+    return None
+
+
+class Agent:
+    def __init__(self, client, table, cfg, demandeur_validation=None, journal=None):
+        self.client = client
+        self.table = table
+        self.cfg = cfg
+        # fonction (nom_outil, arguments)->bool ; par defaut, refuse par securite
+        self.valider = demandeur_validation or (lambda n, a: cfg.get("auto_valider_ecriture", False))
+        self.journal = journal or (lambda *a: None)
+
+    def _systeme(self):
+        return SYSTEME + _desc_outils(self.table)
+
+    def repondre(self, question):
+        messages = [
+            {"role": "system", "content": self._systeme()},
+            {"role": "user", "content": question},
+        ]
+        max_tours = self.cfg["max_tours"]
+        appels = []  # historique (nom, args_json) pour detecter les repetitions
+        for tour in range(1, max_tours + 1):
+            dernier = tour == max_tours
+            if dernier:
+                messages.append({"role": "user", "content":
+                    "DERNIER TOUR. Tu ne peux plus appeler d'outil. Reponds "
+                    "MAINTENANT uniquement par {\"reponse_finale\": \"...\"} en "
+                    "synthetisant ce que tu as deja obtenu."})
+            brut = self.client.chat(messages, json_mode=True)
+            action = _extraire_json(brut)
+            if action is None:
+                self.journal("avertissement", f"reponse non-JSON au tour {tour}")
+                messages.append({"role": "assistant", "content": brut})
+                messages.append({"role": "user", "content":
+                    "Rappel : reponds UNIQUEMENT par un objet JSON valide."})
+                continue
+
+            if "reponse_finale" in action:
+                return {"reponse": action["reponse_finale"], "tours": tour}
+
+            nom = action.get("outil")
+            args = action.get("arguments", {}) or {}
+            spec = self.table.get(nom)
+            messages.append({"role": "assistant", "content": json.dumps(action, ensure_ascii=False)})
+
+            signature = (nom, json.dumps(args, sort_keys=True, ensure_ascii=False))
+            repete = signature in appels
+            appels.append(signature)
+
+            if spec is None:
+                obs = f"Outil inconnu : '{nom}'. Outils valides : {', '.join(self.table)}."
+            elif spec["confirmation"] and not self.valider(nom, args):
+                obs = f"Action '{nom}' REFUSEE par l'operateur. Propose autre chose ou conclus."
+                self.journal("refus", nom)
+            else:
+                self.journal("outil", f"{nom} {args}")
+                try:
+                    obs = spec["fn"](**args)
+                except TypeError as e:
+                    obs = f"Arguments invalides pour {nom} : {e}"
+                except Exception as e:  # noqa: BLE001 - on renvoie l'erreur au modele
+                    obs = f"Erreur pendant {nom} : {e}"
+
+            consigne = ("\n\nTu as deja appele cet outil avec les memes arguments : "
+                        "n'appelle PAS encore le meme outil. Si tu as de quoi repondre, "
+                        "donne maintenant {\"reponse_finale\": \"...\"}.") if repete else \
+                       ("\n\nSi ce resultat suffit, reponds par "
+                        "{\"reponse_finale\": \"...\"}.")
+            messages.append({"role": "user",
+                             "content": f"Resultat de {nom} :\n{obs}{consigne}"})
+
+        return {"reponse": "Limite de tours atteinte sans reponse finale.",
+                "tours": self.cfg["max_tours"]}

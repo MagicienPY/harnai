@@ -1,0 +1,32 @@
+"""Chargement de la configuration."""
+import json
+import os
+
+RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+DEFAUTS = {
+    "modele": "hf.co/fdtn-ai/Foundation-Sec-8B-Instruct-Q4_K_M-GGUF",
+    "ollama_url": "http://localhost:11434",
+    "temperature": 0.2,
+    "num_ctx": 4096,
+    "num_predict": 512,
+    "max_tours": 6,
+    "base_connaissances": "harnai_data/chunks.jsonl",
+    "dossier_journaux": "bac/journaux",
+    "dossier_rapports": "bac/rapports",
+    "auto_valider_ecriture": False,
+}
+
+
+def charger(chemin=None):
+    cfg = dict(DEFAUTS)
+    chemin = chemin or os.path.join(RACINE, "config.json")
+    if os.path.exists(chemin):
+        with open(chemin, encoding="utf-8") as f:
+            cfg.update(json.load(f))
+    # Chemins relatifs -> absolus (par rapport a la racine du projet)
+    for cle in ("base_connaissances", "dossier_journaux", "dossier_rapports"):
+        v = cfg.get(cle)
+        if v and not os.path.isabs(v):
+            cfg[cle] = os.path.join(RACINE, v)
+    return cfg

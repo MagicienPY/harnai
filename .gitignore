@@ -1,0 +1,21 @@
+# Corpus / base de connaissances privée (contenu tiers, non redistribué)
+harnai_data/*.jsonl
+
+# Sorties générées
+bac/rapports/*
+!bac/rapports/.gitkeep
+
+# Journaux déposés par l'utilisateur (on garde l'exemple de démo)
+bac/journaux/*
+!bac/journaux/exemple.log
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+
+# Divers
+.DS_Store
+*.gguf

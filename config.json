@@ -1,0 +1,13 @@
+{
+  "modele": "huggingface.co/fdtn-ai/Foundation-Sec-8B-Q4_K_M-GGUF",
+  "ollama_url": "http://localhost:11434",
+  "temperature": 0.2,
+  "num_ctx": 4096,
+  "num_predict": 512,
+  "max_tours": 6,
+  "base_connaissances": "harnai_data/chunks.jsonl",
+  "dossier_journaux": "bac/journaux",
+  "dossier_rapports": "bac/rapports",
+  "auto_valider_ecriture": false,
+  "notes_modele": "Modele vise par le fine-tuning LoRA : fdtn-ai/Foundation-Sec-8B. Une fois votre LoRA exporte en GGUF et importe dans Ollama (ex: 'foundation-sec-cyber'), remplacez la valeur 'modele' ci-dessus par ce nom. Pour iterer vite sans telechargement, mettez 'llama3.2' ou 'qwen2.5-coder:7b' (deja installes)."
+}
