@@ -1,8 +1,10 @@
 # HARNAI — harnais d'agent cyber, local
 
 Petit *harness* (agent + outils) autour d'un modèle local servi par **Ollama**.
-Modèle visé : **`fdtn-ai/Foundation-Sec-8B`** (celui de votre fine-tuning LoRA).
-Aucune dépendance Python externe : tout utilise la bibliothèque standard.
+Modèle par défaut : **`fdtn-ai/Foundation-Sec-1.1-8B-Instruct`** (cyber,
+instruction-tuned — testé, suit le protocole d'outils). La **base**
+`fdtn-ai/Foundation-Sec-8B` est la cible du fine-tuning LoRA ; elle ne suit pas
+le protocole telle quelle (modèle de base). Aucune dépendance Python externe.
 
 ## Ce que ça fait
 
@@ -34,15 +36,20 @@ Rien à installer côté Python (stdlib seule). Il faut juste **Ollama** lancé.
 Foundation-Sec n'est pas encore téléchargé localement. Options :
 
 ```powershell
-# 1) Modèle visé (base de votre LoRA) — ~4,9 Go, format instruct recommandé pour l'agent
-ollama pull hf.co/fdtn-ai/Foundation-Sec-8B-Instruct-Q4_K_M-GGUF
+# 1) Modèle par défaut (cyber, instruction-tuned) — ~4,9 Go
+ollama pull huggingface.co/fdtn-ai/Foundation-Sec-1.1-8B-Instruct-Q4_K_M-GGUF
 
-# 2) Une fois VOTRE LoRA exporté en GGUF et importé dans Ollama (ex. 'foundation-sec-cyber'),
+# 2) Base de votre LoRA (modèle de complétion, ne suit pas le protocole tel quel) :
+ollama pull huggingface.co/fdtn-ai/Foundation-Sec-8B-Q4_K_M-GGUF
+
+# 3) Une fois VOTRE LoRA exporté en GGUF et importé dans Ollama (ex. 'foundation-sec-cyber'),
 #    mettez ce nom dans config.json -> "modele".
 
-# 3) Pour itérer vite sans téléchargement, un modèle déjà présent :
-#    --modele llama3.2   ou   --modele qwen2.5-coder:7b
+# 4) Pour itérer vite : --modele qwen2.5-coder:7b   (déjà présent, bon tool-caller)
 ```
+
+> Note `hf.co` vs `huggingface.co` : avec Ollama 0.32, `ollama pull hf.co/...`
+> échoue (« realm host does not match »). Utilisez le host `huggingface.co`.
 
 > Note matériel : RTX 2060 (6 Go). Un modèle 8B Q4 (~5 Go) ne tient pas entièrement
 > en VRAM : Ollama décharge une partie sur le CPU, donc c'est lent mais fonctionnel.

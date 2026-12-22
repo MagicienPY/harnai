@@ -1,5 +1,5 @@
 {
-  "modele": "huggingface.co/fdtn-ai/Foundation-Sec-8B-Q4_K_M-GGUF",
+  "modele": "huggingface.co/fdtn-ai/Foundation-Sec-1.1-8B-Instruct-Q4_K_M-GGUF",
   "ollama_url": "http://localhost:11434",
   "temperature": 0.2,
   "num_ctx": 4096,
@@ -9,5 +9,5 @@
   "dossier_journaux": "bac/journaux",
   "dossier_rapports": "bac/rapports",
   "auto_valider_ecriture": false,
-  "notes_modele": "Modele vise par le fine-tuning LoRA : fdtn-ai/Foundation-Sec-8B. Une fois votre LoRA exporte en GGUF et importe dans Ollama (ex: 'foundation-sec-cyber'), remplacez la valeur 'modele' ci-dessus par ce nom. Pour iterer vite sans telechargement, mettez 'llama3.2' ou 'qwen2.5-coder:7b' (deja installes)."
+  "notes_modele": "Defaut = Foundation-Sec-1.1-8B-Instruct : modele cyber instruction-tuned qui suit le protocole d'outils (teste OK). La BASE fdtn-ai/Foundation-Sec-8B est la cible de votre fine-tuning LoRA ; elle ne suit PAS le protocole JSON telle quelle (modele de base). Une fois votre LoRA entraine sur vos paires Q/R puis exporte en GGUF et importe dans Ollama (ex: 'foundation-sec-cyber'), mettez ce nom ici. Pour iterer vite : 'qwen2.5-coder:7b' (deja installe)."
 }

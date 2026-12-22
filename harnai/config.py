@@ -5,7 +5,7 @@ import os
 RACINE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
 DEFAUTS = {
-    "modele": "hf.co/fdtn-ai/Foundation-Sec-8B-Instruct-Q4_K_M-GGUF",
+    "modele": "huggingface.co/fdtn-ai/Foundation-Sec-1.1-8B-Instruct-Q4_K_M-GGUF",
     "ollama_url": "http://localhost:11434",
     "temperature": 0.2,
     "num_ctx": 4096,
