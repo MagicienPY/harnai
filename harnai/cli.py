@@ -10,9 +10,9 @@ from .rag import BaseConnaissances
 
 
 def _demander_validation(nom, args):
-    titre = args.get("titre", "(sans titre)")
-    print(f"\n[VALIDATION] L'agent veut executer '{nom}' (ecriture).")
-    print(f"             titre : {titre}")
+    detail = args.get("commande") or args.get("titre") or str(args)
+    print(f"\n[VALIDATION] L'agent veut executer '{nom}' (action sensible).")
+    print(f"             {detail}")
     if not sys.stdin or not sys.stdin.isatty():
         print("             (pas de terminal interactif -> refuse par defaut)")
         return False

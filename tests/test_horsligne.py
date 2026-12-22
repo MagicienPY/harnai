@@ -6,7 +6,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from harnai.agent import Agent, _extraire_json  # noqa: E402
 from harnai.config import charger  # noqa: E402
-from harnai.outils import construire  # noqa: E402
+from harnai.outils import construire, _parser_ddg  # noqa: E402
 from harnai.rag import BaseConnaissances  # noqa: E402
 
 
@@ -85,6 +85,57 @@ def test_validation_approuvee_ecrit():
     assert len(nouveaux) == 1, f"un seul fichier attendu, obtenu : {nouveaux}"
     for f in nouveaux:
         os.remove(os.path.join(cfg["dossier_rapports"], f))  # nettoyage
+
+
+def test_parser_ddg():
+    page = (
+        '<div><a class="result__a" href="https://duckduckgo.com/l/?uddg=https%3A%2F%2F'
+        'exemple.org%2Fa">Titre &amp; un</a>'
+        '<a class="result__snippet" href="x">Un <b>extrait</b> de texte.</a></div>'
+        '<div><a class="result__a" href="https://exemple.net/b">Deuxieme</a>'
+        '<a class="result__snippet" href="y">Autre extrait.</a></div>'
+    )
+    res = _parser_ddg(page)
+    assert len(res) == 2
+    assert res[0][0] == "Titre & un"
+    assert res[0][1] == "Un extrait de texte."
+    assert res[0][2] == "https://exemple.org/a"  # lien decode depuis uddg
+
+
+def test_executer_commande_direct():
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    out = table["executer_commande"]["fn"](commande="echo harnai_ok")
+    assert "harnai_ok" in out and "code de sortie = 0" in out
+
+
+def test_executer_commande_bloquee_sans_validation():
+    """Si la validation refuse, la commande ne doit PAS s'executer (pas de fichier cree)."""
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    marqueur = os.path.join(cfg["dossier_rapports"], "ne_doit_pas_exister.txt")
+    if os.path.exists(marqueur):
+        os.remove(marqueur)
+    cmd = f'echo x > "{marqueur}"'
+
+    class FauxClient:
+        def __init__(self):
+            self.i = 0
+        def chat(self, messages, **k):
+            self.i += 1
+            if self.i == 1:
+                return ('{"outil":"executer_commande","arguments":'
+                        '{"commande":%s}}' % __import__("json").dumps(cmd))
+            return '{"reponse_finale":"fini"}'
+
+    agent = Agent(FauxClient(), table, cfg, demandeur_validation=lambda n, a: False)
+    agent.repondre("lance la commande")
+    existe = os.path.exists(marqueur)
+    if existe:
+        os.remove(marqueur)
+    assert not existe, "la commande refusee ne doit rien executer"
 
 
 def test_boucle_outil_puis_reponse():

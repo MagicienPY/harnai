@@ -11,6 +11,8 @@ DEFAUTS = {
     "num_ctx": 4096,
     "num_predict": 512,
     "max_tours": 6,
+    "web_timeout": 12,
+    "cmd_timeout": 30,
     "base_connaissances": "harnai_data/chunks.jsonl",
     "dossier_journaux": "bac/journaux",
     "dossier_rapports": "bac/rapports",

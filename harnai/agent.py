@@ -19,7 +19,9 @@ SYSTEME = (
     '  {"outil": "<nom>", "arguments": {<...>}}\n'
     '  {"reponse_finale": "<ta reponse complete pour l\'utilisateur>"}\n\n'
     "N'invente jamais le contenu d'un document : utilise les outils pour le lire. "
-    "Quand tu as assez d'elements, donne reponse_finale. Outils disponibles :\n"
+    "Tu peux croiser la base interne (chercher_procedure) et le web (chercher_web) "
+    "pour des reponses a jour. Quand tu as assez d'elements, donne reponse_finale. "
+    "Outils disponibles :\n"
 )
 
 

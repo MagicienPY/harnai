@@ -20,12 +20,19 @@ finale. Le protocole JSON est **indépendant du modèle** : il marche même sans
 | `chercher_procedure(question)` | Recherche (TF-IDF) dans votre base documentaire cyber | non |
 | `lire_rapport(source)` | Texte complet d'un document de la base | non |
 | `analyser_journal(chemin)` | Analyse d'un log (niveaux, IP, erreurs), **confinée** au dossier `bac/journaux` | non |
+| `chercher_web(question)` | Recherche web (DuckDuckGo) pour croiser avec la base interne | non |
 | `rediger_rapport(titre, contenu)` | Écrit un rapport Markdown dans `bac/rapports` | **oui → validation humaine** |
+| `executer_commande(commande)` | Exécute une commande shell (diagnostic/inspection) | **oui → validation humaine** |
 
-Garde-fous : les outils en lecture seule tournent librement ; l'écriture demande
-une **validation** (refusée par défaut, et toujours refusée sans terminal). Le
-lecteur de logs est **sandboxé** (pas de `..`, pas de sortie du dossier autorisé).
-Une limite `max_tours` arrête les boucles.
+Garde-fous : les outils en lecture seule tournent librement ; l'écriture **et
+l'exécution de commandes** demandent une **validation** humaine (refusée par
+défaut, et toujours refusée sans terminal interactif). Le lecteur de logs est
+**sandboxé** (pas de `..`, pas de sortie du dossier autorisé). Une limite
+`max_tours` arrête les boucles.
+
+> ⚠️ **`executer_commande`** donne au modèle un accès shell à votre machine.
+> Chaque commande vous est soumise avant exécution — **lisez-la avant d'autoriser**.
+> N'activez jamais `auto_valider_ecriture` si cet outil est présent.
 
 ## Installation
 
@@ -57,6 +64,19 @@ ollama pull huggingface.co/fdtn-ai/Foundation-Sec-8B-Q4_K_M-GGUF
 
 ## Utilisation
 
+### Application de bureau (fenêtre)
+
+Double-cliquez sur **`HARNAI.cmd`**, ou :
+
+```powershell
+python -m harnai.app
+```
+
+Fenêtre de conversation ; les actions sensibles ouvrent une boîte de dialogue
+Oui/Non. (Interface Tkinter, incluse dans Python — aucune dépendance.)
+
+### Ligne de commande
+
 ```powershell
 # Question ponctuelle
 python -m harnai.cli "Analyse exemple.log et dis-moi s'il y a une attaque."
@@ -79,7 +99,8 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 - `max_tours` : nombre max d'allers-retours outils
 - `base_connaissances` : fichier JSONL de chunks `{id,source,titre,text}`
 - `dossier_journaux` / `dossier_rapports` : dossiers du « bac à sable »
-- `auto_valider_ecriture` : **laisser à `false`** (sinon l'écriture ne demande plus l'accord)
+- `web_timeout` / `cmd_timeout` : délais max (s) pour la recherche web et les commandes
+- `auto_valider_ecriture` : **laisser à `false`** (sinon écriture et commandes ne demandent plus l'accord)
 
 ## Tests
 
@@ -87,8 +108,9 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-6 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
-d'écriture, boucle outil→contexte) — aucun n'appelle le LLM.
+9 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+d'écriture, blocage de commande non validée, parsing web, exécution shell,
+boucle outil→contexte) — aucun n'appelle le LLM.
 
 ## Structure
 
@@ -97,9 +119,11 @@ harnai/
   config.py   chargement config
   llm.py      client Ollama (/api/chat)
   rag.py      recherche lexicale TF-IDF (pur Python)
-  outils.py   les 4 outils + schémas + sandbox
+  outils.py   les 6 outils + schémas + sandbox + recherche web
   agent.py    boucle d'agent + anti-boucle + protocole JSON
   cli.py      interface ligne de commande
+  app.py      application de bureau (Tkinter)
+HARNAI.cmd    lanceur de l'application (double-clic)
 config.json   paramètres
 harnai_data/  base de connaissances (chunks.jsonl)
 bac/          journaux (entrée) et rapports (sortie)
