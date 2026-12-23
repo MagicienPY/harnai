@@ -1,5 +1,6 @@
 @echo off
-rem Lanceur de l'application de bureau HARNAI (double-cliquez sur ce fichier).
+rem Lanceur de HARNAI - interface web locale (style iOS). Double-cliquez.
+rem (L'ancienne fenetre Tkinter reste disponible : python -m harnai.app)
 cd /d "%~dp0"
-python -m harnai.app
+python -m harnai.webapp
 if errorlevel 1 pause

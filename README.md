@@ -95,19 +95,22 @@ Si l'instabilité persiste, mettez Ollama à jour (`winget upgrade Ollama.Ollama
 
 ## Utilisation
 
-### Application de bureau (fenêtre)
+### Application (interface web locale, style iOS)
 
 Double-cliquez sur **`HARNAI.cmd`**, ou :
 
 ```powershell
-python -m harnai.app
+python -m harnai.webapp
 ```
 
-Fenêtre de conversation ; les actions sensibles ouvrent une boîte de dialogue
-Oui/Non. (Interface Tkinter, incluse dans Python — aucune dépendance.)
-L'agent **garde le fil** : les questions de suivi tiennent compte des échanges
-précédents. Le bouton « Nouvelle conv. » efface la mémoire. En CLI, le mode
-interactif conserve aussi la mémoire pendant la session.
+Un petit serveur local démarre et ouvre le navigateur sur `http://127.0.0.1:8700`.
+Interface soignée (thème **bleu nuit / blanc**, bulles arrondies, animations,
+indicateur de frappe). Les étapes d'outils s'affichent en direct ; les actions
+sensibles (commande shell, écriture) ouvrent une **modale Autoriser / Refuser**.
+L'agent **garde le fil** (mémoire de conversation) ; « Nouvelle » l'efface.
+Tout reste en local, rien n'est exposé à l'extérieur. Aucune dépendance (stdlib).
+
+Ancienne fenêtre native (Tkinter) toujours disponible : `python -m harnai.app`.
 
 ### Ligne de commande
 
@@ -173,7 +176,8 @@ harnai/
   agent.py    boucle d'agent + anti-boucle + protocole JSON
   cli.py      interface ligne de commande
   ingest.py   ingestion de documents dans la base RAG
-  app.py      application de bureau (Tkinter)
+  app.py      ancienne fenetre Tkinter
+  webapp.py   interface web locale (style iOS, bleu nuit)
 HARNAI.cmd    lanceur de l'application (double-clic)
 config.json   paramètres
 harnai_data/  base de connaissances (chunks.jsonl)
