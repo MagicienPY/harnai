@@ -77,6 +77,20 @@ def _valider(nom, args):
     return _CONF["resultat"]
 
 
+def _basculer(modele):
+    """Change le modele courant et le precharge (thread de fond)."""
+    global MODELE
+    if AGENT is None:
+        return
+    AGENT.client.modele = modele
+    MODELE = modele.split("/")[-1].split(":")[0]
+    with _LOCK:
+        ETAT["statut"] = f"bascule vers {MODELE}, chargement..."
+    ok = AGENT.client.precharger()
+    with _LOCK:
+        ETAT["statut"] = f"{MODELE} pret" if ok else f"{MODELE} (non precharge)"
+
+
 def _traiter(message, conv):
     _ajouter("user", message, conv)
     with _LOCK:
@@ -149,6 +163,13 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Length", str(len(corps)))
             self.end_headers()
             self.wfile.write(corps)
+        elif self.path == "/api/modeles":
+            try:
+                ms = AGENT.client.modeles_installes() if AGENT else []
+            except Exception:  # noqa: BLE001
+                ms = []
+            self._json({"modeles": ms,
+                        "courant": AGENT.client.modele if AGENT else ""})
         elif self.path == "/api/etat":
             with _LOCK:
                 c = _courant()
@@ -164,7 +185,13 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         global COURANT
-        if self.path == "/api/envoyer":
+        if self.path == "/api/modele":
+            data = self._lire()
+            m = (data.get("modele") or "").strip()
+            if m and AGENT is not None:
+                threading.Thread(target=_basculer, args=(m,), daemon=True).start()
+            self._json({"ok": bool(m and AGENT is not None)})
+        elif self.path == "/api/envoyer":
             data = self._lire()
             msg = (data.get("message") or "").strip()
             with _LOCK:
@@ -267,6 +294,11 @@ PAGE = r"""<!DOCTYPE html>
   .burger{display:none; background:none;border:none;color:var(--txt);font-size:20px;cursor:pointer;}
   .topbar .t{font-weight:600; font-size:15px; flex:1; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;}
   .topbar .m{font-size:11.5px; color:var(--muet);}
+  .m-select{background:#0f0f0f; color:var(--muet); border:1px solid var(--bordure);
+    border-radius:10px; padding:7px 10px; font-size:12px; cursor:pointer; outline:none;
+    max-width:260px; transition:.15s;}
+  .m-select:hover{color:var(--txt); border-color:#3a3a3a;}
+  .m-select option{background:#0b0b0b; color:#fff;}
 
   #chat{flex:1; overflow-y:auto; padding:24px 18px 10px;}
   #chat{max-width:860px; width:100%; margin:0 auto;}
@@ -347,7 +379,7 @@ PAGE = r"""<!DOCTYPE html>
     <div class="topbar">
       <button class="burger" onclick="document.getElementById('side').classList.toggle('ouvert')">☰</button>
       <div class="t">__NOM__</div>
-      <div class="m">__MODELE__</div>
+      <select class="m-select" id="modele" onchange="basculer()" title="Modèle Ollama"></select>
     </div>
     <div id="chat"></div>
     <div class="barre">
@@ -378,7 +410,24 @@ const chat=document.getElementById('chat'), saisie=document.getElementById('sais
 const btn=document.getElementById('btn'), statut=document.getElementById('statut');
 const overlay=document.getElementById('overlay'), detail=document.getElementById('detail');
 const liste=document.getElementById('liste'), point=document.getElementById('point');
+const selModele=document.getElementById('modele');
 let rendus=0, pendingActif=false, convCourant=null;
+
+function court(m){return m.split('/').pop().split(':')[0];}
+async function chargerModeles(){
+  try{
+    const r=await (await fetch('/api/modeles')).json();
+    if(!r.modeles||!r.modeles.length) return;
+    selModele.innerHTML='';
+    r.modeles.forEach(m=>{const o=document.createElement('option'); o.value=m; o.textContent=court(m);
+      if(m===r.courant||court(m)===court(r.courant||'')) o.selected=true; selModele.appendChild(o);});
+  }catch(e){}
+}
+async function basculer(){
+  await fetch('/api/modele',{method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({modele:selModele.value})});
+}
+chargerModeles();
 
 function esc(s){const d=document.createElement('div');d.textContent=s;return d.innerHTML;}
 function enBas(){chat.scrollTop=chat.scrollHeight;}
@@ -412,6 +461,7 @@ async function poll(){
   try{
     const e=await (await fetch('/api/etat')).json();
     statut.textContent=e.statut||''; point.className='point'+(e.occupe?' busy':'');
+    if(!selModele.options.length) chargerModeles();
     majListe(e.discussions, e.courant);
     if(e.courant!==convCourant){ convCourant=e.courant; chat.innerHTML=''; rendus=0; }
     for(let i=rendus;i<e.timeline.length;i++) rendre(e.timeline[i]);

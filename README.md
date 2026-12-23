@@ -112,7 +112,10 @@ des discussions** (plusieurs conversations, clic pour basculer), **import de fic
 d'état** (point + nombre d'outils), bulles arrondies et animations (apparition,
 points de frappe). Les étapes d'outils s'affichent en direct ; les actions sensibles
 (commande shell, écriture) ouvrent une **modale Autoriser / Refuser**.
-Chaque discussion garde sa **mémoire**. Tout reste en local. Aucune dépendance (stdlib).
+Chaque discussion garde sa **mémoire**. Un **sélecteur de modèle** dans la barre du
+haut permet de basculer entre les modèles Ollama installés (ex. Foundation-Sec ↔
+`qwen2.5-coder:7b`, qui enchaîne mieux les outils) sans rien éditer. Tout reste en
+local. Aucune dépendance (stdlib).
 
 Ancienne fenêtre native (Tkinter) toujours disponible : `python -m harnai.app`.
 
