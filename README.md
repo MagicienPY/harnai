@@ -27,6 +27,7 @@ finale. Le protocole JSON est **indépendant du modèle** : il marche même sans
 | `requete_http(url)` | GET d'une URL : statut + extrait du corps | non |
 | `scan_ports(hote, ports)` | Scan TCP connect (ports communs par défaut) | non |
 | `nmap_scan(cible, options)` | Scan nmap (ports/services/versions) si nmap est installé | non |
+| `enum_repertoires(url, chemins)` | Énumération de répertoires web (dirbusting) : liste les chemins existants | non |
 | `lire_fichier(chemin)` | Lecture seule d'un fichier texte local | non |
 | `lister_dossier(chemin)` | Contenu d'un dossier local | non |
 | `rediger_rapport(titre, contenu)` | Écrit un rapport Markdown dans `bac/rapports` | **oui → validation humaine** |
@@ -127,6 +128,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 - `base_connaissances` : fichier JSONL de chunks `{id,source,titre,text}`
 - `dossier_journaux` / `dossier_rapports` : dossiers du « bac à sable »
 - `web_timeout` / `cmd_timeout` : délais max (s) pour la recherche web et les commandes
+- `dirb_timeout` / `dirb_max` / `dirb_workers` : timeout, nombre max de chemins et parallélisme du dirbusting
 - `memoire_max_messages` : taille max de la mémoire de conversation (en messages)
 - `keep_alive` : durée pendant laquelle Ollama garde le modèle en mémoire (ex. `"30m"`)
 - `chat_reessais` / `reessai_pause` : réessais auto et pause (s) sur erreur transitoire
@@ -138,7 +140,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-20 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+22 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
 d'écriture, blocage de commande non validée, parsing web, exécution shell,
 boucle outil→contexte) — aucun n'appelle le LLM.
 
@@ -149,7 +151,7 @@ harnai/
   config.py   chargement config
   llm.py      client Ollama (/api/chat)
   rag.py      recherche lexicale TF-IDF (pur Python)
-  outils.py   les 14 outils + schémas + sandbox + recherche web
+  outils.py   les 15 outils + schémas + sandbox + recherche web
   agent.py    boucle d'agent + anti-boucle + protocole JSON
   cli.py      interface ligne de commande
   app.py      application de bureau (Tkinter)

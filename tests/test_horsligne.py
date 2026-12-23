@@ -8,7 +8,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from harnai.agent import Agent, _extraire_json  # noqa: E402
 from harnai.config import charger  # noqa: E402
 from harnai.llm import ClientOllama, ErreurOllama  # noqa: E402
-from harnai.outils import construire, _parser_ddg, _parser_ports  # noqa: E402
+from harnai.outils import construire, _parser_ddg, _parser_ports, _parser_chemins  # noqa: E402
 from harnai.rag import BaseConnaissances  # noqa: E402
 
 
@@ -192,6 +192,50 @@ def test_nmap_outil_cable():
     finally:
         outils.shutil.which = sauve
     assert isinstance(out, str) and "nmap" in out.lower()
+
+
+def test_parser_chemins():
+    assert _parser_chemins("admin, login\nrobots.txt") == ["admin", "login", "robots.txt"]
+    assert _parser_chemins(" , ,a") == ["a"]
+
+
+def test_enum_repertoires_local():
+    """Sert un dossier reel et verifie que l'enumeration trouve les chemins existants."""
+    import functools
+    import http.server
+    import socketserver
+    import tempfile
+    import threading
+
+    d = tempfile.mkdtemp()
+    with open(os.path.join(d, "index.html"), "w") as f:
+        f.write("home")
+    with open(os.path.join(d, "robots.txt"), "w") as f:
+        f.write("User-agent: *")
+    os.mkdir(os.path.join(d, "admin"))
+    with open(os.path.join(d, "admin", "index.html"), "w") as f:
+        f.write("admin")
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+    handler = functools.partial(Quiet, directory=d)
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        cfg = charger()
+        base = BaseConnaissances(cfg["base_connaissances"])
+        _, table = construire(base, cfg)
+        out = table["enum_repertoires"]["fn"](
+            url=f"http://127.0.0.1:{port}",
+            chemins="robots.txt,admin,nexistepas_xyz123")
+        assert "robots.txt" in out          # 200
+        assert "admin" in out               # 301 (redir vers admin/)
+        assert "nexistepas_xyz123" not in out  # 404 -> non liste
+    finally:
+        httpd.shutdown()
 
 
 def test_lire_fichier_et_lister_dossier():

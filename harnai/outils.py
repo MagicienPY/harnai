@@ -14,9 +14,11 @@ import shutil
 import socket
 import ssl
 import subprocess
+import urllib.error
 import urllib.parse
 import urllib.request
 from collections import Counter
+from concurrent.futures import ThreadPoolExecutor, as_completed
 
 
 class BoiteAOutils:
@@ -33,6 +35,9 @@ class BoiteAOutils:
         self.scan_max_ports = cfg.get("scan_max_ports", 400)
         self.lecture_max = cfg.get("lecture_max_octets", 20000)
         self.nmap_timeout = cfg.get("nmap_timeout", 180)
+        self.dirb_timeout = cfg.get("dirb_timeout", 5)
+        self.dirb_max = cfg.get("dirb_max", 200)
+        self.dirb_workers = cfg.get("dirb_workers", 8)
         self._nmap = _trouver_nmap()
         os.makedirs(self.dossier_rapports, exist_ok=True)
 
@@ -282,6 +287,48 @@ class BoiteAOutils:
             sortie = sortie[:5000] + "\n... [tronque]"
         return sortie
 
+    def enum_repertoires(self, url, chemins=None):
+        """Enumere des chemins web (dirbusting) sur une cible autorisee. Remonte ceux qui existent."""
+        base = url if url.startswith(("http://", "https://")) else "http://" + url
+        base = base.rstrip("/")
+        liste = _parser_chemins(chemins) if chemins else list(_WORDLIST)
+        liste = liste[:self.dirb_max]
+
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        opener = urllib.request.build_opener(_SansRedirection,
+                                             urllib.request.HTTPSHandler(context=ctx))
+
+        def _statut(chemin):
+            cible = base + "/" + chemin.lstrip("/")
+            req = urllib.request.Request(
+                cible, method="GET",
+                headers={"User-Agent": "Mozilla/5.0 (compatible; HARNAI/1.0)"})
+            try:
+                with opener.open(req, timeout=self.dirb_timeout) as r:
+                    return chemin, r.status
+            except urllib.error.HTTPError as e:
+                return chemin, e.code
+            except Exception:  # noqa: BLE001
+                return chemin, None
+
+        trouves = []
+        with ThreadPoolExecutor(max_workers=self.dirb_workers) as ex:
+            for chemin, code in ex.map(_statut, liste):
+                if code and code != 404:
+                    trouves.append((code, chemin))
+
+        if not trouves:
+            return (f"{base} : aucun chemin interessant parmi {len(liste)} testes "
+                    "(tout en 404 ou injoignable).")
+        trouves.sort(key=lambda x: (x[0], x[1]))
+        lignes = [f"{base} : {len(trouves)} chemin(s) sur {len(liste)} testes"]
+        for code, chemin in trouves:
+            note = _CODES.get(code, "")
+            lignes.append(f"  {code} {note}  /{chemin.lstrip('/')}")
+        return "\n".join(lignes)
+
     def lire_fichier(self, chemin):
         """Lit un fichier texte local (configs, sources, preuves) en lecture seule."""
         try:
@@ -341,6 +388,37 @@ class BoiteAOutils:
         if cible == base or cible.startswith(base + os.sep):
             return cible
         return None
+
+
+class _SansRedirection(urllib.request.HTTPRedirectHandler):
+    """Ne suit pas les redirections : on veut voir les 301/302 (indice d'existence)."""
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        return None
+
+
+_CODES = {200: "(OK)", 201: "(cree)", 204: "(vide)", 301: "(redir)", 302: "(redir)",
+          307: "(redir)", 401: "(auth)", 403: "(interdit)", 500: "(erreur)"}
+
+# Liste de chemins courants pour l'enumeration web (dirbusting).
+_WORDLIST = [
+    "admin", "administrator", "login", "logout", "dashboard", "panel", "cpanel",
+    "wp-admin", "wp-login.php", "phpmyadmin", "api", "api/v1", "graphql", "swagger",
+    "swagger-ui", "openapi.json", "robots.txt", "sitemap.xml", ".well-known/",
+    "backup", "backups", "bak", "old", "test", "dev", "staging", "tmp", "temp",
+    "uploads", "files", "download", "downloads", "images", "img", "assets", "static",
+    "config", "config.php", "configuration", "settings", ".env", ".git/", ".git/config",
+    ".svn/", ".htaccess", "web.config", "server-status", "status", "health", "metrics",
+    "debug", "console", "shell", "cmd", "info.php", "phpinfo.php", "db", "database",
+    "sql", "install", "setup", "readme", "README.md", "CHANGELOG.md", "license",
+    "user", "users", "account", "accounts", "register", "signup", "password",
+    "private", "secret", "secrets", "internal", "hidden", "data", "logs", "log",
+]
+
+
+def _parser_chemins(spec):
+    """Transforme 'a, b\\nc' en liste de chemins propres."""
+    brut = re.split(r"[,\n]", str(spec))
+    return [p.strip() for p in brut if p.strip()]
 
 
 def _trouver_nmap():
@@ -480,6 +558,12 @@ SCHEMAS = [
         "nom": "nmap_scan",
         "description": "Scan nmap d'une cible (detection de ports/services/versions). Defaut rapide '-T4 -F' ; options libres (ex: '-sV -p 1-1000', '-A'). Pour cible autorisee.",
         "parametres": {"cible": "hote ou IP", "options": "optionnel, arguments nmap"},
+        "confirmation": False,
+    },
+    {
+        "nom": "enum_repertoires",
+        "description": "Enumeration de repertoires/fichiers web (dirbusting) sur une cible autorisee : teste des chemins courants et liste ceux qui existent (code HTTP). 'chemins' optionnel pour une liste perso.",
+        "parametres": {"url": "URL de base, ex: 'http://localhost:8080'", "chemins": "optionnel, chemins separes par virgules"},
         "confirmation": False,
     },
     {
