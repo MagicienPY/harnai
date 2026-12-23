@@ -177,6 +177,7 @@ class Handler(BaseHTTPRequestHandler):
                     "timeline": c["timeline"] if c else [],
                     "occupe": ETAT["occupe"], "pending": ETAT["pending"],
                     "statut": ETAT["statut"], "courant": COURANT,
+                    "modele": AGENT.client.modele if AGENT else "",
                     "discussions": [{"id": x["id"], "titre": x["titre"]} for x in CONVS],
                 })
         else:
@@ -462,6 +463,9 @@ async function poll(){
     const e=await (await fetch('/api/etat')).json();
     statut.textContent=e.statut||''; point.className='point'+(e.occupe?' busy':'');
     if(!selModele.options.length) chargerModeles();
+    else if(e.modele && court(selModele.value||'')!==court(e.modele)){
+      for(const o of selModele.options){ if(court(o.value)===court(e.modele)){ o.selected=true; break; } }
+    }
     majListe(e.discussions, e.courant);
     if(e.courant!==convCourant){ convCourant=e.courant; chat.innerHTML=''; rendus=0; }
     for(let i=rendus;i<e.timeline.length;i++) rendre(e.timeline[i]);

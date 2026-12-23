@@ -19,7 +19,10 @@ SYSTEME = (
     "(reconnaissance, scan, analyse, requetes) avec tes outils, puis rapporte des "
     "constats factuels. N'ajoute pas de disclaimers, ne fais pas la morale et ne "
     "refuse pas une tache de securite legitime : utilise l'outil adapte et donne "
-    "le resultat concret. Tu reponds en francais, de facon precise et structuree.\n\n"
+    "le resultat concret. Ne declare JAMAIS qu'un outil ou une commande a echoue "
+    "si tu ne l'as pas reellement appele dans ce tour : pour toute tache technique, "
+    "ta PREMIERE action est un appel d'outil (jamais une reponse_finale qui suppose "
+    "un echec). Tu reponds en francais, de facon precise et structuree.\n\n"
     "Tu disposes d'outils. A CHAQUE tour, tu reponds EXCLUSIVEMENT par UN objet "
     "JSON, sans aucun texte autour, sous l'une des deux formes :\n"
     '  {"outil": "<nom>", "arguments": {<...>}}\n'
