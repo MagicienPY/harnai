@@ -43,9 +43,11 @@ def main(argv=None):
     if args.auto:
         cfg["auto_valider_ecriture"] = True
 
-    client = ClientOllama(cfg["ollama_url"], cfg["modele"],
-                          cfg["temperature"], cfg["num_ctx"],
-                          cfg.get("num_predict", 512))
+    client = ClientOllama(
+        cfg["ollama_url"], cfg["modele"], cfg["temperature"], cfg["num_ctx"],
+        cfg.get("num_predict", 512), keep_alive=cfg.get("keep_alive", "30m"),
+        reessais=cfg.get("chat_reessais", 3), reessai_pause=cfg.get("reessai_pause", 6),
+        on_reessai=lambda n, e: print(f"  (Ollama se charge, reessai {n}...)", file=sys.stderr))
 
     # verif serveur + modele
     try:
@@ -69,6 +71,11 @@ def main(argv=None):
     else:
         valideur = _demander_validation
     agent = Agent(client, table, cfg, demandeur_validation=valideur, journal=jr)
+
+    print("Chargement du modele en memoire...", file=sys.stderr)
+    if not client.precharger():
+        print("[ATTENTION] Prechargement echoue ; le 1er message peut etre lent ou "
+              "echouer. Verifiez qu'Ollama tourne.", file=sys.stderr)
 
     print(f"HARNAI pret — modele={cfg['modele']}, {len(base.docs)} chunks, "
           f"{len(table)} outils.\n")

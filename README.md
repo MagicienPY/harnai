@@ -78,6 +78,14 @@ ollama pull huggingface.co/fdtn-ai/Foundation-Sec-8B-Q4_K_M-GGUF
 > en VRAM : Ollama décharge une partie sur le CPU, donc c'est lent mais fonctionnel.
 > Fermez les applis qui occupent le GPU pour accélérer.
 
+### Stabilité Ollama
+
+Sur une machine modeste, le (re)chargement d'un gros modèle peut faire échouer la
+première requête (HTTP 500 « apply-template / dial tcp »). HARNAI atténue ça :
+**préchargement** au démarrage (CLI et app), **`keep_alive`** pour garder le modèle
+en mémoire entre les tours, et **réessais automatiques** sur ces erreurs transitoires.
+Si l'instabilité persiste, mettez Ollama à jour (`winget upgrade Ollama.Ollama`).
+
 ## Utilisation
 
 ### Application de bureau (fenêtre)
@@ -120,6 +128,8 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 - `dossier_journaux` / `dossier_rapports` : dossiers du « bac à sable »
 - `web_timeout` / `cmd_timeout` : délais max (s) pour la recherche web et les commandes
 - `memoire_max_messages` : taille max de la mémoire de conversation (en messages)
+- `keep_alive` : durée pendant laquelle Ollama garde le modèle en mémoire (ex. `"30m"`)
+- `chat_reessais` / `reessai_pause` : réessais auto et pause (s) sur erreur transitoire
 - `auto_valider_ecriture` : **laisser à `false`** (sinon écriture et commandes ne demandent plus l'accord)
 
 ## Tests
@@ -128,7 +138,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-17 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+20 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
 d'écriture, blocage de commande non validée, parsing web, exécution shell,
 boucle outil→contexte) — aucun n'appelle le LLM.
 

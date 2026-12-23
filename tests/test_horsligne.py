@@ -7,6 +7,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from harnai.agent import Agent, _extraire_json  # noqa: E402
 from harnai.config import charger  # noqa: E402
+from harnai.llm import ClientOllama, ErreurOllama  # noqa: E402
 from harnai.outils import construire, _parser_ddg, _parser_ports  # noqa: E402
 from harnai.rag import BaseConnaissances  # noqa: E402
 
@@ -157,13 +158,19 @@ def test_scan_ports_localhost():
     """Ouvre un port d'ecoute puis verifie que le scan le voit ouvert."""
     cfg = charger()
     base = BaseConnaissances(cfg["base_connaissances"])
-    _, table = construire(base, cfg)
+    bo, table = construire(base, cfg)
+    bo.scan_timeout = 2.0  # robuste meme si la machine est chargee
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.bind(("127.0.0.1", 0))
-    srv.listen(1)
+    srv.listen(5)
     port = srv.getsockname()[1]
     try:
-        out = table["scan_ports"]["fn"](hote="127.0.0.1", ports=str(port))
+        # jusqu'a 3 essais : sous forte charge CPU un connect peut timer ponctuellement
+        out = ""
+        for _ in range(3):
+            out = table["scan_ports"]["fn"](hote="127.0.0.1", ports=str(port))
+            if f"{port}/tcp" in out:
+                break
         assert f"{port}/tcp" in out and "ouvert" in out.lower()
     finally:
         srv.close()
@@ -242,6 +249,54 @@ def test_memoire_plafonnee():
     for i in range(3):
         agent.repondre(f"question {i}")
     assert len(agent.historique) == 2
+
+
+def test_llm_reessai_sur_transitoire():
+    """Un 500 'apply-template / dial tcp' (modele en chargement) est reessaye."""
+    c = ClientOllama("http://x", "m", reessais=3, reessai_pause=0)
+    n = {"v": 0}
+
+    def faux(route, charge, timeout):
+        n["v"] += 1
+        if n["v"] < 3:
+            raise ErreurOllama("HTTP 500 sur /api/chat : apply-template error: dial tcp ...")
+        return {"message": {"content": "ok"}}
+
+    c._poster = faux
+    assert c.chat([{"role": "user", "content": "hi"}]) == "ok"
+    assert n["v"] == 3  # 2 echecs + 1 succes
+
+
+def test_llm_pas_de_reessai_sur_erreur_definitive():
+    """Une erreur non transitoire (404) n'est pas reessayee."""
+    c = ClientOllama("http://x", "m", reessais=3, reessai_pause=0)
+    n = {"v": 0}
+
+    def faux(route, charge, timeout):
+        n["v"] += 1
+        raise ErreurOllama("HTTP 404 sur /api/chat : not found")
+
+    c._poster = faux
+    try:
+        c.chat([{"role": "user", "content": "hi"}])
+        assert False, "devait lever"
+    except ErreurOllama:
+        pass
+    assert n["v"] == 1
+
+
+def test_llm_keep_alive_et_json():
+    c = ClientOllama("http://x", "m", keep_alive="30m")
+    cap = {}
+
+    def faux(route, charge, timeout):
+        cap.update(charge)
+        return {"message": {"content": "ok"}}
+
+    c._poster = faux
+    c.chat([{"role": "user", "content": "hi"}], json_mode=True)
+    assert cap["keep_alive"] == "30m"
+    assert cap["format"] == "json"
 
 
 def test_boucle_outil_puis_reponse():

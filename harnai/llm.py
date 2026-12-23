@@ -1,20 +1,43 @@
-"""Client minimal pour le serveur Ollama (endpoint /api/chat)."""
+"""Client minimal pour le serveur Ollama (endpoint /api/chat).
+
+Robustesse : keep_alive (le modele reste charge entre les tours) et reessais
+automatiques sur les erreurs transitoires de chargement (HTTP 500
+"apply-template / dial tcp", connexions coupees), frequentes quand un gros
+modele se (re)charge sur une machine modeste.
+"""
 import json
+import time
 import urllib.error
 import urllib.request
+
+# Fragments typiques d'une erreur transitoire pendant le (re)chargement du modele.
+_TRANSITOIRE = (
+    "apply-template", "dial tcp", "did not properly respond", "forcibly closed",
+    "10054", "10061", "connection reset", "EOF", "timeout", "load", "500",
+)
 
 
 class ErreurOllama(RuntimeError):
     pass
 
 
+def _est_transitoire(message):
+    m = message.lower()
+    return any(frag.lower() in m for frag in _TRANSITOIRE)
+
+
 class ClientOllama:
-    def __init__(self, url, modele, temperature=0.2, num_ctx=4096, num_predict=512):
+    def __init__(self, url, modele, temperature=0.2, num_ctx=4096, num_predict=512,
+                 keep_alive="30m", reessais=3, reessai_pause=6, on_reessai=None):
         self.url = url.rstrip("/")
         self.modele = modele
         self.temperature = temperature
         self.num_ctx = num_ctx
         self.num_predict = num_predict
+        self.keep_alive = keep_alive
+        self.reessais = reessais
+        self.reessai_pause = reessai_pause
+        self.on_reessai = on_reessai or (lambda essai, err: None)
 
     def _poster(self, route, charge, timeout):
         data = json.dumps(charge).encode("utf-8")
@@ -33,6 +56,23 @@ class ClientOllama:
                 f"Serveur Ollama injoignable sur {self.url} ({e.reason}). "
                 "Lancez l'application Ollama puis reessayez."
             ) from e
+        except (ConnectionError, OSError) as e:
+            raise ErreurOllama(f"Erreur reseau vers {self.url} : {e}") from e
+
+    def _poster_resilient(self, route, charge, timeout):
+        """_poster avec reessais sur erreurs transitoires de chargement."""
+        derniere = None
+        for essai in range(self.reessais + 1):
+            try:
+                return self._poster(route, charge, timeout)
+            except ErreurOllama as e:
+                derniere = e
+                if essai < self.reessais and _est_transitoire(str(e)):
+                    self.on_reessai(essai + 1, e)
+                    time.sleep(self.reessai_pause)
+                    continue
+                raise
+        raise derniere  # pragma: no cover
 
     def modeles_installes(self, timeout=10):
         try:
@@ -51,10 +91,26 @@ class ClientOllama:
             "model": self.modele,
             "messages": messages,
             "stream": False,
+            "keep_alive": self.keep_alive,
             "options": {"temperature": self.temperature, "num_ctx": self.num_ctx,
                         "num_predict": self.num_predict},
         }
         if json_mode:
             charge["format"] = "json"
-        d = self._poster("/api/chat", charge, timeout)
+        d = self._poster_resilient("/api/chat", charge, timeout)
         return d.get("message", {}).get("content", "")
+
+    def precharger(self, timeout=300):
+        """Charge le modele en memoire (avec reessais). True si pret, False sinon."""
+        charge = {
+            "model": self.modele,
+            "messages": [{"role": "user", "content": "ok"}],
+            "stream": False,
+            "keep_alive": self.keep_alive,
+            "options": {"temperature": 0.0, "num_ctx": self.num_ctx, "num_predict": 1},
+        }
+        try:
+            self._poster_resilient("/api/chat", charge, timeout)
+            return True
+        except ErreurOllama:
+            return False

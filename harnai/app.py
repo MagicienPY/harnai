@@ -58,14 +58,20 @@ class AppHARNAI:
     def _init_agent(self):
         try:
             cfg = self.cfg
-            client = ClientOllama(cfg["ollama_url"], cfg["modele"], cfg["temperature"],
-                                  cfg["num_ctx"], cfg.get("num_predict", 512))
+            client = ClientOllama(
+                cfg["ollama_url"], cfg["modele"], cfg["temperature"], cfg["num_ctx"],
+                cfg.get("num_predict", 512), keep_alive=cfg.get("keep_alive", "30m"),
+                reessais=cfg.get("chat_reessais", 3), reessai_pause=cfg.get("reessai_pause", 6),
+                on_reessai=lambda n, e: self.file.put(("info", f"· Ollama se charge, reessai {n}...\n")))
             base = BaseConnaissances(cfg["base_connaissances"])
             _, table = construire(base, cfg)
             self.agent = Agent(client, table, cfg,
                                demandeur_validation=self._valider,
                                journal=lambda k, m: self.file.put(("info", f"· {k}: {m}\n")))
-            self.file.put(("info", f"Pret — {len(base.docs)} chunks, {len(table)} outils.\n"))
+            self.file.put(("info", "Chargement du modele en memoire...\n"))
+            ok = client.precharger()
+            etat = "charge" if ok else "NON charge (1er message lent/incertain)"
+            self.file.put(("info", f"Pret — {len(base.docs)} chunks, {len(table)} outils, modele {etat}.\n"))
         except Exception as e:  # noqa: BLE001
             self.file.put(("info", f"[ERREUR init] {e}\n"))
 
