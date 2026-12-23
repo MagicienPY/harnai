@@ -26,6 +26,7 @@ finale. Le protocole JSON est **indépendant du modèle** : il marche même sans
 | `entetes_http(url)` | Statut + en-têtes HTTP(S) (fingerprint serveur, cookies, en-têtes de sécu) | non |
 | `requete_http(url)` | GET d'une URL : statut + extrait du corps | non |
 | `scan_ports(hote, ports)` | Scan TCP connect (ports communs par défaut) | non |
+| `nmap_scan(cible, options)` | Scan nmap (ports/services/versions) si nmap est installé | non |
 | `lire_fichier(chemin)` | Lecture seule d'un fichier texte local | non |
 | `lister_dossier(chemin)` | Contenu d'un dossier local | non |
 | `rediger_rapport(titre, contenu)` | Écrit un rapport Markdown dans `bac/rapports` | **oui → validation humaine** |
@@ -49,6 +50,9 @@ défaut, et toujours refusée sans terminal interactif). Le lecteur de logs est
 ## Installation
 
 Rien à installer côté Python (stdlib seule). Il faut juste **Ollama** lancé.
+
+Optionnel, pour l'outil `nmap_scan` : installez **nmap** (`winget install Insecure.Nmap`,
+droits admin requis). Sans lui, `nmap_scan` renvoie une aide et vous gardez `scan_ports`.
 
 ### Le modèle
 
@@ -120,7 +124,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-13 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+14 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
 d'écriture, blocage de commande non validée, parsing web, exécution shell,
 boucle outil→contexte) — aucun n'appelle le LLM.
 
@@ -131,7 +135,7 @@ harnai/
   config.py   chargement config
   llm.py      client Ollama (/api/chat)
   rag.py      recherche lexicale TF-IDF (pur Python)
-  outils.py   les 13 outils + schémas + sandbox + recherche web
+  outils.py   les 14 outils + schémas + sandbox + recherche web
   agent.py    boucle d'agent + anti-boucle + protocole JSON
   cli.py      interface ligne de commande
   app.py      application de bureau (Tkinter)

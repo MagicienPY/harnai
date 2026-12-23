@@ -9,6 +9,8 @@ import datetime as _dt
 import html as _html
 import os
 import re
+import shlex
+import shutil
 import socket
 import ssl
 import subprocess
@@ -30,6 +32,8 @@ class BoiteAOutils:
         self.scan_timeout = cfg.get("scan_timeout", 0.6)
         self.scan_max_ports = cfg.get("scan_max_ports", 400)
         self.lecture_max = cfg.get("lecture_max_octets", 20000)
+        self.nmap_timeout = cfg.get("nmap_timeout", 180)
+        self._nmap = _trouver_nmap()
         os.makedirs(self.dossier_rapports, exist_ok=True)
 
     # ------------------------------------------------------------------ outils
@@ -254,6 +258,30 @@ class BoiteAOutils:
             return tete + "\nAucun port ouvert detecte."
         return tete + "\nPorts ouverts :\n- " + "\n- ".join(ouverts)
 
+    def nmap_scan(self, cible, options="-T4 -F"):
+        """Scan nmap de la cible. Defaut '-T4 -F' (rapide, ports courants). Options libres."""
+        exe = self._nmap or _trouver_nmap()
+        if not exe:
+            return ("nmap n'est pas installe. Installez-le (ex: winget install Insecure.Nmap) "
+                    "puis relancez. En attendant, l'outil scan_ports fait un scan TCP de base.")
+        self._nmap = exe
+        try:
+            opts = shlex.split(options or "")
+        except ValueError:
+            opts = (options or "").split()
+        args = [exe] + opts + [cible.strip()]
+        try:
+            p = subprocess.run(args, capture_output=True, text=True,
+                               timeout=self.nmap_timeout, encoding="utf-8", errors="replace")
+        except subprocess.TimeoutExpired:
+            return f"nmap interrompu (depassement de {self.nmap_timeout}s). Reduisez le perimetre."
+        except Exception as e:  # noqa: BLE001
+            return f"Echec de nmap : {e}"
+        sortie = (p.stdout or "").strip() or (p.stderr or "").strip() or "(aucune sortie)"
+        if len(sortie) > 5000:
+            sortie = sortie[:5000] + "\n... [tronque]"
+        return sortie
+
     def lire_fichier(self, chemin):
         """Lit un fichier texte local (configs, sources, preuves) en lecture seule."""
         try:
@@ -313,6 +341,17 @@ class BoiteAOutils:
         if cible == base or cible.startswith(base + os.sep):
             return cible
         return None
+
+
+def _trouver_nmap():
+    """Chemin de l'executable nmap, ou None (PATH puis emplacements Windows usuels)."""
+    exe = shutil.which("nmap")
+    if exe:
+        return exe
+    for p in (r"C:\Program Files (x86)\Nmap\nmap.exe", r"C:\Program Files\Nmap\nmap.exe"):
+        if os.path.exists(p):
+            return p
+    return None
 
 
 _SERVICES = {
@@ -435,6 +474,12 @@ SCHEMAS = [
         "nom": "scan_ports",
         "description": "Scan TCP connect des ports d'un hote (ports communs par defaut). Utile sur localhost ou une cible autorisee.",
         "parametres": {"hote": "hote a scanner", "ports": "optionnel, ex: '80,443,8000-8100'"},
+        "confirmation": False,
+    },
+    {
+        "nom": "nmap_scan",
+        "description": "Scan nmap d'une cible (detection de ports/services/versions). Defaut rapide '-T4 -F' ; options libres (ex: '-sV -p 1-1000', '-A'). Pour cible autorisee.",
+        "parametres": {"cible": "hote ou IP", "options": "optionnel, arguments nmap"},
         "confirmation": False,
     },
     {

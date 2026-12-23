@@ -169,6 +169,24 @@ def test_scan_ports_localhost():
         srv.close()
 
 
+def test_nmap_outil_cable():
+    """L'outil nmap_scan existe et renvoie une chaine (scan reel si installe, sinon aide)."""
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    bo, table = construire(base, cfg)
+    assert "nmap_scan" in table
+    bo._nmap = None  # force le chemin "non installe" (deterministe)
+    from harnai import outils
+    # on simule l'absence de nmap pour tester le message d'aide
+    sauve = outils.shutil.which
+    outils.shutil.which = lambda n: None
+    try:
+        out = table["nmap_scan"]["fn"](cible="127.0.0.1")
+    finally:
+        outils.shutil.which = sauve
+    assert isinstance(out, str) and "nmap" in out.lower()
+
+
 def test_lire_fichier_et_lister_dossier():
     cfg = charger()
     base = BaseConnaissances(cfg["base_connaissances"])
