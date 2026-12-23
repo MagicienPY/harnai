@@ -290,6 +290,23 @@ class BoiteAOutils:
             sortie = sortie[:5000] + "\n... [tronque]"
         return sortie
 
+    def indexer_document(self, chemin):
+        """Ajoute un fichier ou dossier (txt/md/pdf/docx...) a la base de connaissances RAG."""
+        from .ingest import ingerer
+        if not os.path.exists(chemin):
+            return f"Chemin introuvable : {chemin}"
+        r = ingerer(chemin, self.base.chemin)
+        n = len(r["ajoutes"])
+        if n:
+            self.base.ajouter_chunks(r["ajoutes"])  # cherchable immediatement
+        msg = f"{n} chunk(s) ajoute(s) a la base et indexe(s)."
+        if r["deja_presents"]:
+            msg += f" {r['deja_presents']} deja presents (ignores)."
+        if r["formats_manquants"]:
+            msg += (f" Formats non lus faute de dependance : "
+                    f"{', '.join(r['formats_manquants'])}.")
+        return msg
+
     def rechercher_cve(self, produit, version=None):
         """Cherche les CVE connues d'un produit/version dans la base NVD (NIST), triees par gravite."""
         terme = produit.strip() if not version else f"{produit.strip()} {str(version).strip()}"
@@ -630,6 +647,12 @@ SCHEMAS = [
         "nom": "nmap_scan",
         "description": "Scan nmap d'une cible (detection de ports/services/versions). Defaut rapide '-T4 -F' ; options libres (ex: '-sV -p 1-1000', '-A'). Pour cible autorisee.",
         "parametres": {"cible": "hote ou IP", "options": "optionnel, arguments nmap"},
+        "confirmation": False,
+    },
+    {
+        "nom": "indexer_document",
+        "description": "Ajoute un fichier ou dossier (txt, md, pdf, docx...) a la base de connaissances RAG ; les contenus deviennent cherchables via chercher_procedure.",
+        "parametres": {"chemin": "chemin d'un fichier ou d'un dossier a indexer"},
         "confirmation": False,
     },
     {

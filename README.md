@@ -29,6 +29,7 @@ finale. Le protocole JSON est **indépendant du modèle** : il marche même sans
 | `nmap_scan(cible, options)` | Scan nmap (ports/services/versions) si nmap est installé | non |
 | `enum_repertoires(url, chemins)` | Énumération de répertoires web (dirbusting) : liste les chemins existants | non |
 | `rechercher_cve(produit, version)` | Vulnérabilités connues (CVE) via la base NVD, triées par score CVSS | non |
+| `indexer_document(chemin)` | Ajoute un fichier/dossier (txt, md, pdf, docx…) à la base RAG, cherchable aussitôt | non |
 | `lire_fichier(chemin)` | Lecture seule d'un fichier texte local | non |
 | `lister_dossier(chemin)` | Contenu d'un dossier local | non |
 | `rediger_rapport(titre, contenu)` | Écrit un rapport Markdown dans `bac/rapports` | **oui → validation humaine** |
@@ -117,6 +118,17 @@ python -m harnai.cli
 python -m harnai.cli --modele qwen2.5-coder:7b "..."
 ```
 
+Pour **enrichir la base de connaissances** avec vos documents (PDF, Word, txt,
+md…), soit l'agent le fait via l'outil `indexer_document`, soit en ligne de
+commande :
+
+```powershell
+python -m harnai.ingest "C:\chemin\vers\mes_docs"   # fichier ou dossier
+```
+
+(PDF/Word nécessitent `pypdf` / `python-docx` installés ; les formats texte
+marchent sans dépendance.)
+
 Déposez vos logs dans `bac/journaux/` et vos rapports générés arrivent dans
 `bac/rapports/`. La base de connaissances par défaut est `harnai_data/chunks.jsonl`
 (format JSONL `{id,source,titre,text}` — **à fournir**, voir `harnai_data/README.md` ;
@@ -142,7 +154,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-23 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+25 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
 d'écriture, blocage de commande non validée, parsing web, exécution shell,
 boucle outil→contexte) — aucun n'appelle le LLM.
 
@@ -153,9 +165,10 @@ harnai/
   config.py   chargement config
   llm.py      client Ollama (/api/chat)
   rag.py      recherche lexicale TF-IDF (pur Python)
-  outils.py   les 16 outils + schémas + sandbox + recherche web
+  outils.py   les 17 outils + schémas + sandbox + recherche web
   agent.py    boucle d'agent + anti-boucle + protocole JSON
   cli.py      interface ligne de commande
+  ingest.py   ingestion de documents dans la base RAG
   app.py      application de bureau (Tkinter)
 HARNAI.cmd    lanceur de l'application (double-clic)
 config.json   paramètres

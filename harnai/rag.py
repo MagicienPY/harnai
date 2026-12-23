@@ -42,6 +42,7 @@ class BaseConnaissances:
 
     def _indexer(self):
         df = Counter()
+        self._tf = []  # reconstruction complete (appelable plusieurs fois)
         for d in self.docs:
             toks = _tokeniser(d.get("text", ""))
             c = Counter(toks)
@@ -52,6 +53,15 @@ class BaseConnaissances:
 
     def _vecteur(self, compteur):
         return {t: (1 + math.log(f)) * self._idf.get(t, 0.0) for t, f in compteur.items()}
+
+    def ajouter_chunks(self, nouveaux):
+        """Ajoute des chunks {id,source,titre,text} et reconstruit l'index. Renvoie le nb ajoute."""
+        existants = {d.get("id") for d in self.docs}
+        ajoutes = [d for d in nouveaux if d.get("id") not in existants]
+        if ajoutes:
+            self.docs.extend(ajoutes)
+            self._indexer()
+        return len(ajoutes)
 
     def chercher(self, requete, k=4):
         q = self._vecteur(Counter(_tokeniser(requete)))

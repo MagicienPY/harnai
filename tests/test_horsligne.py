@@ -195,6 +195,47 @@ def test_nmap_outil_cable():
     assert isinstance(out, str) and "nmap" in out.lower()
 
 
+def test_ingest_decouper_et_ingerer():
+    import tempfile
+    from harnai.ingest import decouper, ingerer
+
+    # decoupage avec recouvrement
+    morceaux = decouper("a" * 2500, taille=1000, chevauchement=100)
+    assert len(morceaux) == 3 and all(len(m) <= 1000 for m in morceaux)
+    assert decouper("   ") == []
+
+    d = tempfile.mkdtemp()
+    doc = os.path.join(d, "note.txt")
+    with open(doc, "w", encoding="utf-8") as f:
+        f.write("Le pivoting consiste a rebondir depuis une machine compromise.")
+    base_jsonl = os.path.join(d, "base.jsonl")
+    r1 = ingerer(doc, base_jsonl)
+    assert len(r1["ajoutes"]) >= 1
+    r2 = ingerer(doc, base_jsonl)          # 2e passage : tout en doublon
+    assert len(r2["ajoutes"]) == 0 and r2["deja_presents"] >= 1
+
+
+def test_indexer_document_rend_cherchable():
+    """Apres indexation, chercher_procedure doit retrouver le nouveau contenu."""
+    import tempfile
+    d = tempfile.mkdtemp()
+    base_jsonl = os.path.join(d, "base.jsonl")
+    with open(base_jsonl, "w", encoding="utf-8") as f:
+        f.write('{"id":"x0","source":"seed","titre":"seed","text":"contenu initial"}\n')
+    cfg = dict(charger())
+    cfg["base_connaissances"] = base_jsonl
+    base = BaseConnaissances(base_jsonl)
+    _, table = construire(base, cfg)
+
+    doc = os.path.join(d, "xss.txt")
+    with open(doc, "w", encoding="utf-8") as f:
+        f.write("Le terme zorblax7 designe une faille fictive pour ce test unitaire.")
+    out = table["indexer_document"]["fn"](chemin=doc)
+    assert "ajoute" in out.lower()
+    res = base.chercher("zorblax7", k=3)
+    assert res and any("zorblax7" in r["extrait"] for r in res)
+
+
 def test_formater_cve_tri_et_cvss():
     data = {"vulnerabilities": [
         {"cve": {"id": "CVE-2021-0001", "published": "2021-03-01T00:00:00",
