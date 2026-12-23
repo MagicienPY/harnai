@@ -508,6 +508,29 @@ class BoiteAOutils:
             lignes.append(f"  {rel}:{i}  [{nom}]  {apercu}")
         return "\n".join(lignes)
 
+    def extraire_ioc(self, source):
+        """Extrait les IOC (IP, domaines, URLs, emails, hashes, CVE) d'un texte ou d'un fichier."""
+        texte = source or ""
+        if os.path.isfile(source):
+            try:
+                if os.path.getsize(source) > 2_000_000:
+                    return "Fichier trop volumineux (> 2 Mo)."
+                with open(source, encoding="utf-8", errors="replace") as f:
+                    texte = f.read()
+            except OSError as e:
+                return f"Lecture impossible : {e}"
+        groupes = _ioc(texte)
+        if not groupes:
+            return "Aucun IOC detecte."
+        ordre = ["IPv4", "Domaine", "URL", "Email", "MD5", "SHA1", "SHA256", "CVE"]
+        lignes = []
+        for k in ordre:
+            vals = groupes.get(k)
+            if vals:
+                lignes.append(f"{k} ({len(vals)}) :")
+                lignes += [f"  {v}" for v in vals[:50]]
+        return "\n".join(lignes)
+
     def empreintes_fichier(self, chemin):
         """Calcule md5/sha1/sha256 d'un fichier local (forensic, comparaison d'IOC)."""
         if not os.path.isfile(chemin):
@@ -587,6 +610,60 @@ class BoiteAOutils:
         if cible == base or cible.startswith(base + os.sep):
             return cible
         return None
+
+
+_FAUX_TLD = {"py", "html", "htm", "txt", "pdf", "md", "json", "xml", "log", "csv",
+             "js", "css", "png", "jpg", "jpeg", "gif", "svg", "sql", "bak", "cfg",
+             "ini", "conf", "yml", "yaml", "sh", "bat", "ps1", "exe", "dll", "zip",
+             "gz", "tar", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "db", "sqlite",
+             "php", "asp", "aspx", "jsp", "class", "jar"}
+
+_RX_IOC = {
+    "URL": re.compile(r"https?://[^\s\"'<>)\]]+", re.I),
+    "Email": re.compile(r"[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}"),
+    "IPv4": re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b"),
+    "SHA256": re.compile(r"\b[a-fA-F0-9]{64}\b"),
+    "SHA1": re.compile(r"\b[a-fA-F0-9]{40}\b"),
+    "MD5": re.compile(r"\b[a-fA-F0-9]{32}\b"),
+    "CVE": re.compile(r"\bCVE-\d{4}-\d{4,7}\b", re.I),
+    "Domaine": re.compile(
+        r"\b(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,24}\b"),
+}
+
+
+def _refang(t):
+    """Restaure les IOC 'defanged' : hxxp -> http, [.] -> ., [:] -> :."""
+    t = t.replace("[.]", ".").replace("(.)", ".").replace("{.}", ".").replace("[dot]", ".")
+    t = t.replace("[:]", ":").replace("[://]", "://")
+    t = re.sub(r"h[xX][xX]p(s?)", r"http\1", t)
+    return t
+
+
+def _dedup(seq):
+    vus, out = set(), []
+    for x in seq:
+        c = x.lower()
+        if c not in vus:
+            vus.add(c)
+            out.append(x)
+    return out
+
+
+def _ioc(texte):
+    """Extrait les IOC d'un texte -> dict {type: [valeurs]} (dedup, sans vides)."""
+    t = _refang(texte or "")
+    res = {k: _dedup(rx.findall(t)) for k, rx in _RX_IOC.items()}
+    res["IPv4"] = [ip for ip in res["IPv4"]
+                   if all(p.isdigit() and 0 <= int(p) <= 255 for p in ip.split("."))]
+    doms = []
+    for d in res["Domaine"]:
+        if _RX_IOC["IPv4"].fullmatch(d):
+            continue
+        if d.rsplit(".", 1)[-1].lower() in _FAUX_TLD:
+            continue  # ex: settings.py, rapport.pdf
+        doms.append(d)
+    res["Domaine"] = doms
+    return {k: v for k, v in res.items() if v}
 
 
 _IGNORE_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".idea",
@@ -882,6 +959,12 @@ SCHEMAS = [
         "nom": "enum_repertoires",
         "description": "Enumeration de repertoires/fichiers web (dirbusting) sur une cible autorisee : teste des chemins courants et liste ceux qui existent (code HTTP). 'chemins' optionnel pour une liste perso.",
         "parametres": {"url": "URL de base, ex: 'http://localhost:8080'", "chemins": "optionnel, chemins separes par virgules"},
+        "confirmation": False,
+    },
+    {
+        "nom": "extraire_ioc",
+        "description": "Extrait les indicateurs de compromission (IOC : IP, domaines, URLs, emails, hashes md5/sha1/sha256, CVE) d'un texte ou d'un fichier/log. Gere le 'defang' (hxxp, [.]).",
+        "parametres": {"source": "texte a analyser, OU chemin d'un fichier/log"},
         "confirmation": False,
     },
     {

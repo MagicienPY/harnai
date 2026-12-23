@@ -9,7 +9,7 @@ from harnai.agent import Agent, _extraire_json  # noqa: E402
 from harnai.config import charger  # noqa: E402
 from harnai.llm import ClientOllama, ErreurOllama  # noqa: E402
 from harnai.outils import (  # noqa: E402
-    construire, _parser_ddg, _parser_ports, _parser_chemins, _formater_cve)
+    construire, _parser_ddg, _parser_ports, _parser_chemins, _formater_cve, _ioc)
 from harnai.rag import BaseConnaissances  # noqa: E402
 
 
@@ -351,6 +351,22 @@ def test_agent_ignore_argument_inconnu():
 
     agent = Agent(FauxClient(), table, cfg)
     assert agent.repondre("c'est quoi l'entropie")["reponse"] == "ok"
+
+
+def test_extraire_ioc():
+    texte = ("Contact evil@mechant.com depuis 203.0.113.9 et 999.1.2.3 (invalide).\n"
+             "C2 : hxxps://bad-domain[.]net/payload et http://exemple.org/x\n"
+             "hash md5 d41d8cd98f00b204e9800998ecf8427e ; "
+             "sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855\n"
+             "vuln CVE-2021-44228 ; fichier settings.py a ignorer")
+    r = _ioc(texte)
+    assert "203.0.113.9" in r["IPv4"] and "999.1.2.3" not in r.get("IPv4", [])
+    assert "evil@mechant.com" in r["Email"]
+    assert "bad-domain.net" in r["Domaine"]          # defang restaure
+    assert "settings.py" not in r.get("Domaine", [])  # fausse TLD ecartee
+    assert any(h == "d41d8cd98f00b204e9800998ecf8427e" for h in r["MD5"])
+    assert r["SHA256"] and "CVE-2021-44228" in r["CVE"]
+    assert any("exemple.org" in u for u in r["URL"])
 
 
 def test_empreintes_fichier():

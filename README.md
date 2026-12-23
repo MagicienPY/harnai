@@ -35,6 +35,7 @@ finale. Le protocole JSON est **indépendant du modèle** : il marche même sans
 | `indexer_document(chemin)` | Ajoute un fichier/dossier (txt, md, pdf, docx…) à la base RAG, cherchable aussitôt | non |
 | `detecter_secrets(chemin)` | Scanne un fichier/dossier pour des secrets exposés (clés, tokens, mots de passe) ; aperçu masqué | non |
 | `empreintes_fichier(chemin)` | Empreintes md5/sha1/sha256 d'un fichier (forensic, comparaison d'IOC) | non |
+| `extraire_ioc(source)` | Extrait les IOC (IP, domaines, URLs, emails, hashes, CVE) d'un texte/log ; gère le defang | non |
 | `lire_fichier(chemin)` | Lecture seule d'un fichier texte local | non |
 | `lister_dossier(chemin)` | Contenu d'un dossier local | non |
 | `rediger_rapport(titre, contenu)` | Écrit un rapport Markdown dans `bac/rapports` | **oui → validation humaine** |
@@ -164,7 +165,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-30 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+31 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
 d'écriture, blocage de commande non validée, parsing web, exécution shell,
 boucle outil→contexte) — aucun n'appelle le LLM.
 
