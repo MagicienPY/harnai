@@ -16,6 +16,8 @@
   "dirb_timeout": 5,
   "dirb_max": 200,
   "dirb_workers": 8,
+  "cve_timeout": 15,
+  "cve_max": 8,
   "memoire_max_messages": 12,
   "keep_alive": "30m",
   "chat_reessais": 3,

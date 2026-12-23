@@ -8,7 +8,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from harnai.agent import Agent, _extraire_json  # noqa: E402
 from harnai.config import charger  # noqa: E402
 from harnai.llm import ClientOllama, ErreurOllama  # noqa: E402
-from harnai.outils import construire, _parser_ddg, _parser_ports, _parser_chemins  # noqa: E402
+from harnai.outils import (  # noqa: E402
+    construire, _parser_ddg, _parser_ports, _parser_chemins, _formater_cve)
 from harnai.rag import BaseConnaissances  # noqa: E402
 
 
@@ -192,6 +193,24 @@ def test_nmap_outil_cable():
     finally:
         outils.shutil.which = sauve
     assert isinstance(out, str) and "nmap" in out.lower()
+
+
+def test_formater_cve_tri_et_cvss():
+    data = {"vulnerabilities": [
+        {"cve": {"id": "CVE-2021-0001", "published": "2021-03-01T00:00:00",
+                 "descriptions": [{"lang": "en", "value": "Faille mineure."}],
+                 "metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": 5.3,
+                             "baseSeverity": "MEDIUM"}}]}}},
+        {"cve": {"id": "CVE-2021-9999", "published": "2021-09-09T00:00:00",
+                 "descriptions": [{"lang": "en", "value": "RCE critique."}],
+                 "metrics": {"cvssMetricV31": [{"cvssData": {"baseScore": 9.8,
+                             "baseSeverity": "CRITICAL"}}]}}},
+    ]}
+    out = _formater_cve("Apache 2.4.49", data, 8)
+    # la critique (9.8) doit apparaitre avant la mineure (5.3)
+    assert out.index("CVE-2021-9999") < out.index("CVE-2021-0001")
+    assert "9.8" in out and "RCE critique" in out
+    assert _formater_cve("rien", {"vulnerabilities": []}, 8).startswith("Aucune CVE")
 
 
 def test_parser_chemins():

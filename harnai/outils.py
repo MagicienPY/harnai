@@ -7,6 +7,7 @@ humain avant de l'executer.
 """
 import datetime as _dt
 import html as _html
+import json
 import os
 import re
 import shlex
@@ -38,6 +39,8 @@ class BoiteAOutils:
         self.dirb_timeout = cfg.get("dirb_timeout", 5)
         self.dirb_max = cfg.get("dirb_max", 200)
         self.dirb_workers = cfg.get("dirb_workers", 8)
+        self.cve_timeout = cfg.get("cve_timeout", 15)
+        self.cve_max = cfg.get("cve_max", 8)
         self._nmap = _trouver_nmap()
         os.makedirs(self.dossier_rapports, exist_ok=True)
 
@@ -287,6 +290,24 @@ class BoiteAOutils:
             sortie = sortie[:5000] + "\n... [tronque]"
         return sortie
 
+    def rechercher_cve(self, produit, version=None):
+        """Cherche les CVE connues d'un produit/version dans la base NVD (NIST), triees par gravite."""
+        terme = produit.strip() if not version else f"{produit.strip()} {str(version).strip()}"
+        params = urllib.parse.urlencode({"keywordSearch": terme,
+                                         "resultsPerPage": max(self.cve_max, 1)})
+        url = "https://services.nvd.nist.gov/rest/json/cves/2.0?" + params
+        req = urllib.request.Request(url, headers={"User-Agent": "HARNAI/1.0"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.cve_timeout) as r:
+                data = json.loads(r.read().decode("utf-8", "replace"))
+        except urllib.error.HTTPError as e:
+            if e.code in (403, 429):
+                return "NVD limite les requetes (reessayez dans ~30s, ou ajoutez une cle API)."
+            return f"NVD : HTTP {e.code}."
+        except Exception as e:  # noqa: BLE001
+            return f"Recherche CVE indisponible ({e})."
+        return _formater_cve(terme, data, self.cve_max)
+
     def enum_repertoires(self, url, chemins=None):
         """Enumere des chemins web (dirbusting) sur une cible autorisee. Remonte ceux qui existent."""
         base = url if url.startswith(("http://", "https://")) else "http://" + url
@@ -388,6 +409,57 @@ class BoiteAOutils:
         if cible == base or cible.startswith(base + os.sep):
             return cible
         return None
+
+
+def _gravite_depuis_score(score):
+    if score is None:
+        return ""
+    if score >= 9.0:
+        return "CRITIQUE"
+    if score >= 7.0:
+        return "ELEVE"
+    if score >= 4.0:
+        return "MOYEN"
+    return "FAIBLE"
+
+
+def _cvss(metrics):
+    """Extrait (score, severite) d'un bloc metrics NVD (v3.1 > v3.0 > v2)."""
+    for cle in ("cvssMetricV31", "cvssMetricV30"):
+        arr = metrics.get(cle)
+        if arr:
+            d = arr[0].get("cvssData", {})
+            return d.get("baseScore"), d.get("baseSeverity", "") or _gravite_depuis_score(d.get("baseScore"))
+    arr = metrics.get("cvssMetricV2")
+    if arr:
+        d = arr[0].get("cvssData", {})
+        sc = d.get("baseScore")
+        return sc, arr[0].get("baseSeverity", "") or _gravite_depuis_score(sc)
+    return None, ""
+
+
+def _formater_cve(terme, data, maxn):
+    """Met en forme une reponse NVD (triee par score CVSS decroissant)."""
+    vulns = data.get("vulnerabilities", [])
+    if not vulns:
+        return f"Aucune CVE trouvee pour '{terme}'."
+    parsed = []
+    for v in vulns:
+        cve = v.get("cve", {})
+        cid = cve.get("id", "?")
+        desc = ""
+        for dd in cve.get("descriptions", []):
+            if dd.get("lang") == "en":
+                desc = dd.get("value", "")
+                break
+        score, sev = _cvss(cve.get("metrics", {}))
+        parsed.append((score, cid, sev, desc, (cve.get("published", "") or "")[:10]))
+    parsed.sort(key=lambda x: (x[0] if x[0] is not None else -1.0), reverse=True)
+    lignes = [f"{len(parsed)} CVE pour '{terme}' (triees par gravite) :"]
+    for score, cid, sev, desc, pub in parsed[:maxn]:
+        g = f"CVSS {score} {sev}".strip() if score is not None else "CVSS n/a"
+        lignes.append(f"- {cid} [{g}] {pub}\n  {desc[:220]}")
+    return "\n".join(lignes)
 
 
 class _SansRedirection(urllib.request.HTTPRedirectHandler):
@@ -558,6 +630,12 @@ SCHEMAS = [
         "nom": "nmap_scan",
         "description": "Scan nmap d'une cible (detection de ports/services/versions). Defaut rapide '-T4 -F' ; options libres (ex: '-sV -p 1-1000', '-A'). Pour cible autorisee.",
         "parametres": {"cible": "hote ou IP", "options": "optionnel, arguments nmap"},
+        "confirmation": False,
+    },
+    {
+        "nom": "rechercher_cve",
+        "description": "Cherche les vulnerabilites connues (CVE) d'un produit/version dans la base NVD (NIST), triees par score CVSS. A utiliser apres nmap -sV (quand une version est identifiee).",
+        "parametres": {"produit": "nom du logiciel, ex: 'Apache httpd' ou 'OpenSSH'", "version": "optionnel, ex: '2.4.49'"},
         "confirmation": False,
     },
     {
