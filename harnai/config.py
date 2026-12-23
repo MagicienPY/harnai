@@ -24,6 +24,8 @@ DEFAUTS = {
     "dirb_workers": 8,
     "cve_timeout": 15,
     "cve_max": 8,
+    "dl_timeout": 30,
+    "dl_max_octets": 50000000,
     "memoire_max_messages": 12,
     "keep_alive": "30m",
     "chat_reessais": 3,
@@ -31,6 +33,7 @@ DEFAUTS = {
     "base_connaissances": "harnai_data/chunks.jsonl",
     "dossier_journaux": "bac/journaux",
     "dossier_rapports": "bac/rapports",
+    "dossier_telechargements": "bac/telechargements",
     "auto_valider_ecriture": False,
 }
 
@@ -42,7 +45,8 @@ def charger(chemin=None):
         with open(chemin, encoding="utf-8") as f:
             cfg.update(json.load(f))
     # Chemins relatifs -> absolus (par rapport a la racine du projet)
-    for cle in ("base_connaissances", "dossier_journaux", "dossier_rapports"):
+    for cle in ("base_connaissances", "dossier_journaux", "dossier_rapports",
+                "dossier_telechargements"):
         v = cfg.get(cle)
         if v and not os.path.isabs(v):
             cfg[cle] = os.path.join(RACINE, v)

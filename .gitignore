@@ -9,6 +9,10 @@ bac/rapports/*
 bac/journaux/*
 !bac/journaux/exemple.log
 
+# Fichiers téléchargés (contenu non fiable, non versionné)
+bac/telechargements/*
+!bac/telechargements/.gitkeep
+
 # Python
 __pycache__/
 *.py[cod]

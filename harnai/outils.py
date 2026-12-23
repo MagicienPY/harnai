@@ -41,6 +41,10 @@ class BoiteAOutils:
         self.dirb_workers = cfg.get("dirb_workers", 8)
         self.cve_timeout = cfg.get("cve_timeout", 15)
         self.cve_max = cfg.get("cve_max", 8)
+        self.dl_timeout = cfg.get("dl_timeout", 30)
+        self.dl_max = cfg.get("dl_max_octets", 50_000_000)
+        self.dossier_telechargements = cfg.get(
+            "dossier_telechargements", os.path.join(os.path.dirname(self.dossier_rapports), "telechargements"))
         self._nmap = _trouver_nmap()
         os.makedirs(self.dossier_rapports, exist_ok=True)
 
@@ -214,6 +218,49 @@ class BoiteAOutils:
             marque = " *" if k in interessants else ""
             lignes.append(f"{k}: {v}{marque}")
         return "\n".join(lignes)
+
+    def telecharger_fichier(self, url, nom=None):
+        """Recupere un fichier depuis une URL vers bac/telechargements (confine, plafonne, non execute)."""
+        if not url.startswith(("http://", "https://")):
+            url = "http://" + url
+        cible = nom or os.path.basename(urllib.parse.urlparse(url).path) or "download"
+        cible = re.sub(r"[^A-Za-z0-9._-]", "_", cible)[:128] or "download"
+        os.makedirs(self.dossier_telechargements, exist_ok=True)
+        plein = self._resoudre_sous(self.dossier_telechargements, cible)
+        if plein is None:
+            return f"Nom de fichier refuse : '{nom}'."
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        req = urllib.request.Request(
+            url, headers={"User-Agent": "Mozilla/5.0 (compatible; HARNAI/1.0)"})
+        total = 0
+        try:
+            with urllib.request.urlopen(req, timeout=self.dl_timeout, context=ctx) as r:
+                ctype = r.headers.get("Content-Type", "?")
+                with open(plein, "wb") as f:
+                    while True:
+                        bloc = r.read(65536)
+                        if not bloc:
+                            break
+                        total += len(bloc)
+                        if total > self.dl_max:
+                            f.close()
+                            os.remove(plein)
+                            return (f"Abandon : fichier superieur a la limite "
+                                    f"({self.dl_max} octets).")
+                        f.write(bloc)
+        except urllib.error.HTTPError as e:
+            return f"HTTP {e.code} sur {url}."
+        except Exception as e:  # noqa: BLE001
+            if os.path.exists(plein) and total == 0:
+                try:
+                    os.remove(plein)
+                except OSError:
+                    pass
+            return f"Telechargement impossible : {e}"
+        return (f"Telecharge : {plein} ({total} octets, type {ctype}). "
+                "Fichier NON execute (contenu non fiable).")
 
     def requete_http(self, url):
         """GET d'une URL : renvoie le statut et un extrait du corps (test d'application web)."""
@@ -629,6 +676,12 @@ SCHEMAS = [
         "nom": "entetes_http",
         "description": "Recupere le code de statut et les en-tetes HTTP(S) d'une URL (fingerprint serveur, cookies, en-tetes de securite).",
         "parametres": {"url": "URL ou hote, ex: 'http://localhost:8080'"},
+        "confirmation": False,
+    },
+    {
+        "nom": "telecharger_fichier",
+        "description": "Recupere un fichier depuis une URL (ex: config, backup, robots.txt expose) vers le dossier des telechargements. Confine et plafonne ; le fichier n'est jamais execute.",
+        "parametres": {"url": "URL du fichier a recuperer", "nom": "optionnel, nom de sauvegarde"},
         "confirmation": False,
     },
     {

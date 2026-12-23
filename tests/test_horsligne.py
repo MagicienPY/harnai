@@ -254,6 +254,46 @@ def test_formater_cve_tri_et_cvss():
     assert _formater_cve("rien", {"vulnerabilities": []}, 8).startswith("Aucune CVE")
 
 
+def test_telecharger_fichier_local():
+    import functools
+    import http.server
+    import socketserver
+    import tempfile
+    import threading
+
+    src = tempfile.mkdtemp()
+    with open(os.path.join(src, "secret.txt"), "w") as f:
+        f.write("CONTENU-TELECHARGE-42")
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+    handler = functools.partial(Quiet, directory=src)
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+
+    dl = tempfile.mkdtemp()
+    try:
+        cfg = dict(charger())
+        cfg["dossier_telechargements"] = dl
+        base = BaseConnaissances(cfg["base_connaissances"])
+        _, table = construire(base, cfg)
+        out = table["telecharger_fichier"]["fn"](url=f"http://127.0.0.1:{port}/secret.txt")
+        assert "Telecharge" in out
+        p = os.path.join(dl, "secret.txt")
+        assert os.path.isfile(p)
+        with open(p, encoding="utf-8") as f:
+            assert f.read() == "CONTENU-TELECHARGE-42"
+        # anti-evasion : un nom avec ../ ne doit pas sortir du dossier
+        table["telecharger_fichier"]["fn"](
+            url=f"http://127.0.0.1:{port}/secret.txt", nom="../evade.txt")
+        assert not os.path.exists(os.path.join(os.path.dirname(dl), "evade.txt"))
+    finally:
+        httpd.shutdown()
+
+
 def test_parser_chemins():
     assert _parser_chemins("admin, login\nrobots.txt") == ["admin", "login", "robots.txt"]
     assert _parser_chemins(" , ,a") == ["a"]
