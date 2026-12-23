@@ -36,6 +36,7 @@ _CONF = {"event": None, "resultat": False}
 AGENT = None
 MODELE = ""
 DOSSIER_UPLOADS = ""
+UPLOAD_MAX = 104_857_600
 
 
 def _nouvelle_conv():
@@ -92,8 +93,9 @@ def _traiter(message, conv):
 
 
 def _init_agent(cfg):
-    global AGENT, COURANT, DOSSIER_UPLOADS
+    global AGENT, COURANT, DOSSIER_UPLOADS, UPLOAD_MAX
     DOSSIER_UPLOADS = cfg.get("dossier_uploads")
+    UPLOAD_MAX = cfg.get("upload_max_octets", 104_857_600)
     os.makedirs(DOSSIER_UPLOADS, exist_ok=True)
     conv = _nouvelle_conv()
     COURANT = conv["id"]
@@ -204,8 +206,8 @@ class Handler(BaseHTTPRequestHandler):
             except Exception:  # noqa: BLE001
                 self._json({"ok": False, "erreur": "contenu invalide"})
                 return
-            if len(contenu) > 20_000_000:
-                self._json({"ok": False, "erreur": "fichier > 20 Mo"})
+            if len(contenu) > UPLOAD_MAX:
+                self._json({"ok": False, "erreur": f"fichier > {UPLOAD_MAX // (1024*1024)} Mo"})
                 return
             os.makedirs(DOSSIER_UPLOADS, exist_ok=True)
             chemin = os.path.join(DOSSIER_UPLOADS, nom)

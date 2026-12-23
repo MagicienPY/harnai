@@ -317,7 +317,8 @@ class BoiteAOutils:
         return tete + "\nPorts ouverts :\n- " + "\n- ".join(ouverts)
 
     def nmap_scan(self, cible, options="-T4 -F"):
-        """Scan nmap de la cible. Defaut '-T4 -F' (rapide, ports courants). Options libres."""
+        """Scan nmap de la cible. Defaut '-T4 -F' (rapide). Options libres ; pour un hote
+        distant, preferer '--top-ports 1000' plutot que '-p 1-65535' (sinon tres lent)."""
         exe = self._nmap or _trouver_nmap()
         if not exe:
             return ("nmap n'est pas installe. Installez-le (ex: winget install Insecure.Nmap) "
@@ -327,12 +328,21 @@ class BoiteAOutils:
             opts = shlex.split(options or "")
         except ValueError:
             opts = (options or "").split()
+        # Accelerateurs/garde-fous : timing rapide + nmap s'arrete AVANT notre kill
+        # (--host-timeout) pour renvoyer des resultats PARTIELS au lieu de rien.
+        if not any(o.startswith("-T") for o in opts):
+            opts = ["-T4"] + opts
+        if not any(o.startswith("--max-retries") for o in opts):
+            opts += ["--max-retries", "2"]
+        if not any(o.startswith("--host-timeout") for o in opts):
+            opts += ["--host-timeout", f"{max(self.nmap_timeout - 15, 30)}s"]
         args = [exe] + opts + [cible.strip()]
         try:
             p = subprocess.run(args, capture_output=True, text=True,
                                timeout=self.nmap_timeout, encoding="utf-8", errors="replace")
         except subprocess.TimeoutExpired:
-            return f"nmap interrompu (depassement de {self.nmap_timeout}s). Reduisez le perimetre."
+            return (f"nmap interrompu ({self.nmap_timeout}s). Pour un hote distant, relance "
+                    "avec '--top-ports 1000' ou '-F' (les 65535 ports sont trop longs a distance).")
         except Exception as e:  # noqa: BLE001
             return f"Echec de nmap : {e}"
         sortie = (p.stdout or "").strip() or (p.stderr or "").strip() or "(aucune sortie)"
@@ -933,7 +943,7 @@ SCHEMAS = [
     },
     {
         "nom": "nmap_scan",
-        "description": "Scan nmap d'une cible (detection de ports/services/versions). Defaut rapide '-T4 -F' ; options libres (ex: '-sV -p 1-1000', '-A'). Pour cible autorisee.",
+        "description": "Scan nmap d'une cible (ports/services/versions). Defaut rapide '-T4 -F'. Pour un hote DISTANT, utiliser '-sV --top-ports 1000' (ne PAS faire '-p 1-65535' a distance : trop lent). Cible autorisee uniquement.",
         "parametres": {"cible": "hote ou IP", "options": "optionnel, arguments nmap"},
         "confirmation": False,
     },

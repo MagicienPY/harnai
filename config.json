@@ -12,7 +12,7 @@
   "scan_timeout": 0.6,
   "scan_max_ports": 400,
   "lecture_max_octets": 20000,
-  "nmap_timeout": 180,
+  "nmap_timeout": 300,
   "dirb_timeout": 5,
   "dirb_max": 200,
   "dirb_workers": 8,
@@ -31,5 +31,6 @@
   "dl_max_octets": 50000000,
   "dossier_telechargements": "bac/telechargements",
   "hash_max_octets": 500000000,
-  "dossier_uploads": "bac/uploads"
+  "dossier_uploads": "bac/uploads",
+  "upload_max_octets": 104857600
 }

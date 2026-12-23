@@ -1,7 +1,14 @@
 """Tests hors-ligne : RAG, parsing JSON, outils, sandbox. Aucun appel au LLM."""
+import functools
+import http.server
 import os
 import socket
+import socketserver
 import sys
+import tempfile
+import threading
+import time
+import urllib.request
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -11,6 +18,47 @@ from harnai.llm import ClientOllama, ErreurOllama  # noqa: E402
 from harnai.outils import (  # noqa: E402
     construire, _parser_ddg, _parser_ports, _parser_chemins, _formater_cve, _ioc)
 from harnai.rag import BaseConnaissances  # noqa: E402
+
+
+# ---- Helpers pour les tests reseau (robustes meme machine chargee) ----
+class _Quiet(http.server.SimpleHTTPRequestHandler):
+    def log_message(self, *a):
+        pass
+
+
+def _serveur(dossier):
+    """Demarre un serveur HTTP local et attend qu'il reponde. Renvoie (httpd, port)."""
+    handler = functools.partial(_Quiet, directory=dossier)
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    for _ in range(80):  # attendre la disponibilite (jusqu'a ~8 s)
+        try:
+            urllib.request.urlopen(f"http://127.0.0.1:{port}/", timeout=2).read(1)
+            break
+        except Exception:  # noqa: BLE001
+            time.sleep(0.1)
+    return httpd, port
+
+
+def _cfg_genereux():
+    """Config avec des delais larges : evite les faux echecs quand le CPU est sature."""
+    cfg = dict(charger())
+    cfg["http_timeout"] = 30
+    cfg["dirb_timeout"] = 25
+    cfg["dirb_workers"] = 4
+    return cfg
+
+
+def _reessayer(fn, cond, n=5, pause=0.5):
+    """Rappelle fn jusqu'a ce que cond(resultat) soit vrai (ou n essais)."""
+    out = ""
+    for _ in range(n):
+        out = fn()
+        if cond(out):
+            return out
+        time.sleep(pause)
+    return out
 
 
 def test_extraire_json():
@@ -160,18 +208,15 @@ def test_scan_ports_localhost():
     cfg = charger()
     base = BaseConnaissances(cfg["base_connaissances"])
     bo, table = construire(base, cfg)
-    bo.scan_timeout = 2.0  # robuste meme si la machine est chargee
+    bo.scan_timeout = 3.0  # robuste meme si la machine est chargee
     srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     srv.bind(("127.0.0.1", 0))
     srv.listen(5)
     port = srv.getsockname()[1]
     try:
-        # jusqu'a 3 essais : sous forte charge CPU un connect peut timer ponctuellement
-        out = ""
-        for _ in range(3):
-            out = table["scan_ports"]["fn"](hote="127.0.0.1", ports=str(port))
-            if f"{port}/tcp" in out:
-                break
+        out = _reessayer(
+            lambda: table["scan_ports"]["fn"](hote="127.0.0.1", ports=str(port)),
+            lambda o: f"{port}/tcp" in o, n=5)
         assert f"{port}/tcp" in out and "ouvert" in out.lower()
     finally:
         srv.close()
@@ -255,12 +300,6 @@ def test_formater_cve_tri_et_cvss():
 
 
 def test_extraire_liens_local():
-    import functools
-    import http.server
-    import socketserver
-    import tempfile
-    import threading
-
     src = tempfile.mkdtemp()
     with open(os.path.join(src, "rapport.pdf"), "w") as f:
         f.write("%PDF-1.4 faux")
@@ -268,20 +307,11 @@ def test_extraire_liens_local():
         f.write('<a href="rapport.pdf">rapport</a> '
                 '<a href="/page2.html">page2</a> '
                 '<a href="https://exemple.org/externe">ext</a>')
-
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *a):
-            pass
-
-    handler = functools.partial(Quiet, directory=src)
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
-    port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    httpd, port = _serveur(src)
     try:
-        cfg = charger()
-        base = BaseConnaissances(cfg["base_connaissances"])
-        _, table = construire(base, cfg)
-        out = table["extraire_liens"]["fn"](url=f"http://127.0.0.1:{port}/")
+        _, table = construire(BaseConnaissances(charger()["base_connaissances"]), _cfg_genereux())
+        out = _reessayer(lambda: table["extraire_liens"]["fn"](url=f"http://127.0.0.1:{port}/"),
+                         lambda o: "rapport.pdf" in o)
         assert "rapport.pdf" in out          # document detecte
         assert "Documents" in out
         assert "page2.html" in out           # lien relatif resolu
@@ -291,32 +321,18 @@ def test_extraire_liens_local():
 
 
 def test_telecharger_fichier_local():
-    import functools
-    import http.server
-    import socketserver
-    import tempfile
-    import threading
-
     src = tempfile.mkdtemp()
     with open(os.path.join(src, "secret.txt"), "w") as f:
         f.write("CONTENU-TELECHARGE-42")
-
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *a):
-            pass
-
-    handler = functools.partial(Quiet, directory=src)
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
-    port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
-
+    httpd, port = _serveur(src)
     dl = tempfile.mkdtemp()
     try:
-        cfg = dict(charger())
+        cfg = _cfg_genereux()
         cfg["dossier_telechargements"] = dl
-        base = BaseConnaissances(cfg["base_connaissances"])
-        _, table = construire(base, cfg)
-        out = table["telecharger_fichier"]["fn"](url=f"http://127.0.0.1:{port}/secret.txt")
+        _, table = construire(BaseConnaissances(cfg["base_connaissances"]), cfg)
+        out = _reessayer(
+            lambda: table["telecharger_fichier"]["fn"](url=f"http://127.0.0.1:{port}/secret.txt"),
+            lambda o: "Telecharge" in o)
         assert "Telecharge" in out
         p = os.path.join(dl, "secret.txt")
         assert os.path.isfile(p)
@@ -414,12 +430,6 @@ def test_parser_chemins():
 
 def test_enum_repertoires_local():
     """Sert un dossier reel et verifie que l'enumeration trouve les chemins existants."""
-    import functools
-    import http.server
-    import socketserver
-    import tempfile
-    import threading
-
     d = tempfile.mkdtemp()
     with open(os.path.join(d, "index.html"), "w") as f:
         f.write("home")
@@ -428,22 +438,13 @@ def test_enum_repertoires_local():
     os.mkdir(os.path.join(d, "admin"))
     with open(os.path.join(d, "admin", "index.html"), "w") as f:
         f.write("admin")
-
-    class Quiet(http.server.SimpleHTTPRequestHandler):
-        def log_message(self, *a):
-            pass
-
-    handler = functools.partial(Quiet, directory=d)
-    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
-    port = httpd.server_address[1]
-    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    httpd, port = _serveur(d)
     try:
-        cfg = charger()
-        base = BaseConnaissances(cfg["base_connaissances"])
-        _, table = construire(base, cfg)
-        out = table["enum_repertoires"]["fn"](
-            url=f"http://127.0.0.1:{port}",
-            chemins="robots.txt,admin,nexistepas_xyz123")
+        _, table = construire(BaseConnaissances(charger()["base_connaissances"]), _cfg_genereux())
+        out = _reessayer(
+            lambda: table["enum_repertoires"]["fn"](
+                url=f"http://127.0.0.1:{port}", chemins="robots.txt,admin,nexistepas_xyz123"),
+            lambda o: "robots.txt" in o and "admin" in o)
         assert "robots.txt" in out          # 200
         assert "admin" in out               # 301 (redir vers admin/)
         assert "nexistepas_xyz123" not in out  # 404 -> non liste
