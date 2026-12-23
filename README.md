@@ -32,6 +32,7 @@ finale. Le protocole JSON est **indépendant du modèle** : il marche même sans
 | `rechercher_cve(produit, version)` | Vulnérabilités connues (CVE) via la base NVD, triées par score CVSS | non |
 | `indexer_document(chemin)` | Ajoute un fichier/dossier (txt, md, pdf, docx…) à la base RAG, cherchable aussitôt | non |
 | `detecter_secrets(chemin)` | Scanne un fichier/dossier pour des secrets exposés (clés, tokens, mots de passe) ; aperçu masqué | non |
+| `empreintes_fichier(chemin)` | Empreintes md5/sha1/sha256 d'un fichier (forensic, comparaison d'IOC) | non |
 | `lire_fichier(chemin)` | Lecture seule d'un fichier texte local | non |
 | `lister_dossier(chemin)` | Contenu d'un dossier local | non |
 | `rediger_rapport(titre, contenu)` | Écrit un rapport Markdown dans `bac/rapports` | **oui → validation humaine** |
@@ -156,7 +157,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-27 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+29 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
 d'écriture, blocage de commande non validée, parsing web, exécution shell,
 boucle outil→contexte) — aucun n'appelle le LLM.
 
@@ -167,7 +168,7 @@ harnai/
   config.py   chargement config
   llm.py      client Ollama (/api/chat)
   rag.py      recherche lexicale TF-IDF (pur Python)
-  outils.py   les 19 outils + schémas + sandbox + recherche web
+  outils.py   les 20 outils + schémas + sandbox + recherche web
   agent.py    boucle d'agent + anti-boucle + protocole JSON
   cli.py      interface ligne de commande
   ingest.py   ingestion de documents dans la base RAG

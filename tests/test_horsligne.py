@@ -294,6 +294,46 @@ def test_telecharger_fichier_local():
         httpd.shutdown()
 
 
+def test_agent_ignore_argument_inconnu():
+    """Un parametre superflu invente par le modele ne doit pas casser l'appel d'outil."""
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+
+    class FauxClient:
+        def __init__(self):
+            self.i = 0
+        def chat(self, messages, **k):
+            self.i += 1
+            if self.i == 1:
+                # 'hashes' n'existe pas sur chercher_procedure -> doit etre ignore
+                return ('{"outil":"chercher_procedure","arguments":'
+                        '{"question":"entropie","hashes":["sha256"]}}')
+            assert any("Resultat de chercher_procedure" in m["content"] for m in messages)
+            assert not any("Arguments invalides" in m["content"] for m in messages)
+            return '{"reponse_finale":"ok"}'
+
+    agent = Agent(FauxClient(), table, cfg)
+    assert agent.repondre("c'est quoi l'entropie")["reponse"] == "ok"
+
+
+def test_empreintes_fichier():
+    import hashlib
+    import tempfile
+    d = tempfile.mkdtemp()
+    p = os.path.join(d, "bin.dat")
+    data = b"HARNAI empreinte test 123"
+    with open(p, "wb") as f:
+        f.write(data)
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    out = table["empreintes_fichier"]["fn"](chemin=p)
+    assert hashlib.sha256(data).hexdigest() in out
+    assert hashlib.md5(data).hexdigest() in out
+    assert "introuvable" in table["empreintes_fichier"]["fn"](chemin=p + "_absent").lower()
+
+
 def test_detecter_secrets():
     import tempfile
     d = tempfile.mkdtemp()

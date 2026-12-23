@@ -29,5 +29,6 @@
   "notes_modele": "Defaut = Foundation-Sec-1.1-8B-Instruct : modele cyber instruction-tuned qui suit le protocole d'outils (teste OK). La BASE fdtn-ai/Foundation-Sec-8B est la cible de votre fine-tuning LoRA ; elle ne suit PAS le protocole JSON telle quelle (modele de base). Une fois votre LoRA entraine sur vos paires Q/R puis exporte en GGUF et importe dans Ollama (ex: 'foundation-sec-cyber'), mettez ce nom ici. Pour iterer vite : 'qwen2.5-coder:7b' (deja installe).",
   "dl_timeout": 30,
   "dl_max_octets": 50000000,
-  "dossier_telechargements": "bac/telechargements"
+  "dossier_telechargements": "bac/telechargements",
+  "hash_max_octets": 500000000
 }

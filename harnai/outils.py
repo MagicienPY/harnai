@@ -6,6 +6,7 @@ Les outils en lecture seule s'executent sans confirmation. L'outil d'ecriture
 humain avant de l'executer.
 """
 import datetime as _dt
+import hashlib
 import html as _html
 import json
 import os
@@ -43,6 +44,7 @@ class BoiteAOutils:
         self.cve_max = cfg.get("cve_max", 8)
         self.dl_timeout = cfg.get("dl_timeout", 30)
         self.dl_max = cfg.get("dl_max_octets", 50_000_000)
+        self.hash_max = cfg.get("hash_max_octets", 500_000_000)
         self.dossier_telechargements = cfg.get(
             "dossier_telechargements", os.path.join(os.path.dirname(self.dossier_rapports), "telechargements"))
         self._nmap = _trouver_nmap()
@@ -462,6 +464,26 @@ class BoiteAOutils:
             lignes.append(f"  {rel}:{i}  [{nom}]  {apercu}")
         return "\n".join(lignes)
 
+    def empreintes_fichier(self, chemin):
+        """Calcule md5/sha1/sha256 d'un fichier local (forensic, comparaison d'IOC)."""
+        if not os.path.isfile(chemin):
+            return f"Fichier introuvable : {chemin}"
+        taille = os.path.getsize(chemin)
+        if taille > self.hash_max:
+            return f"Fichier trop volumineux pour le hachage (> {self.hash_max} octets)."
+        h = {"md5": hashlib.md5(), "sha1": hashlib.sha1(), "sha256": hashlib.sha256()}
+        try:
+            with open(chemin, "rb") as f:
+                for bloc in iter(lambda: f.read(1 << 20), b""):
+                    for algo in h.values():
+                        algo.update(bloc)
+        except OSError as e:
+            return f"Lecture impossible : {e}"
+        return (f"{os.path.basename(chemin)} ({taille} octets)\n"
+                f"MD5    {h['md5'].hexdigest()}\n"
+                f"SHA1   {h['sha1'].hexdigest()}\n"
+                f"SHA256 {h['sha256'].hexdigest()}")
+
     def lire_fichier(self, chemin):
         """Lit un fichier texte local (configs, sources, preuves) en lecture seule."""
         try:
@@ -791,6 +813,12 @@ SCHEMAS = [
         "nom": "enum_repertoires",
         "description": "Enumeration de repertoires/fichiers web (dirbusting) sur une cible autorisee : teste des chemins courants et liste ceux qui existent (code HTTP). 'chemins' optionnel pour une liste perso.",
         "parametres": {"url": "URL de base, ex: 'http://localhost:8080'", "chemins": "optionnel, chemins separes par virgules"},
+        "confirmation": False,
+    },
+    {
+        "nom": "empreintes_fichier",
+        "description": "Calcule les empreintes md5/sha1/sha256 d'un fichier local (forensic, comparaison d'IOC, verification d'integrite).",
+        "parametres": {"chemin": "chemin du fichier"},
         "confirmation": False,
     },
     {

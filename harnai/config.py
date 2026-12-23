@@ -26,6 +26,7 @@ DEFAUTS = {
     "cve_max": 8,
     "dl_timeout": 30,
     "dl_max_octets": 50000000,
+    "hash_max_octets": 500000000,
     "memoire_max_messages": 12,
     "keep_alive": "30m",
     "chat_reessais": 3,

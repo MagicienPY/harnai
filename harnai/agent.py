@@ -7,6 +7,7 @@ le modele doit repondre UNIQUEMENT par un objet JSON, soit
 soit
   {"reponse_finale": "..."}
 """
+import inspect
 import json
 import re
 
@@ -39,6 +40,24 @@ def _desc_outils(table):
         marque = "  [ECRITURE: validation humaine]" if s["confirmation"] else ""
         lignes.append(f"- {s['nom']}({params}) : {s['description']}{marque}")
     return "\n".join(lignes)
+
+
+def _filtrer_args(fn, args):
+    """Ne garde que les arguments acceptes par fn (sauf si fn accepte **kwargs).
+
+    Evite qu'un parametre invente par le modele provoque un TypeError (et une
+    hallucination derriere). On ignore aussi 'self'.
+    """
+    if not isinstance(args, dict):
+        return {}
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return args
+    if any(p.kind == p.VAR_KEYWORD for p in params.values()):
+        return args
+    acceptes = {n for n in params if n != "self"}
+    return {k: v for k, v in args.items() if k in acceptes}
 
 
 def _extraire_json(texte):
@@ -134,6 +153,7 @@ class Agent:
                 obs = f"Action '{nom}' REFUSEE par l'operateur. Propose autre chose ou conclus."
                 self.journal("refus", nom)
             else:
+                args = _filtrer_args(spec["fn"], args)  # ignore les params superflus du modele
                 self.journal("outil", f"{nom} {args}")
                 try:
                     obs = spec["fn"](**args)
