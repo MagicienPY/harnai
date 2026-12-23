@@ -35,6 +35,7 @@ DEFAUTS = {
     "dossier_journaux": "bac/journaux",
     "dossier_rapports": "bac/rapports",
     "dossier_telechargements": "bac/telechargements",
+    "dossier_uploads": "bac/uploads",
     "auto_valider_ecriture": False,
 }
 
@@ -47,7 +48,7 @@ def charger(chemin=None):
             cfg.update(json.load(f))
     # Chemins relatifs -> absolus (par rapport a la racine du projet)
     for cle in ("base_connaissances", "dossier_journaux", "dossier_rapports",
-                "dossier_telechargements"):
+                "dossier_telechargements", "dossier_uploads"):
         v = cfg.get(cle)
         if v and not os.path.isabs(v):
             cfg[cle] = os.path.join(RACINE, v)

@@ -1,6 +1,7 @@
-# HARNAI — harnais d'agent cyber, local
+# THE WALKER — harnais d'agent cyber, local
 
 Petit *harness* (agent + outils) autour d'un modèle local servi par **Ollama**.
+(Le paquet Python et les commandes restent `harnai` ; « THE WALKER » est le nom de l'application.)
 Modèle par défaut : **`fdtn-ai/Foundation-Sec-1.1-8B-Instruct`** (cyber,
 instruction-tuned — testé, suit le protocole d'outils). La **base**
 `fdtn-ai/Foundation-Sec-8B` est la cible du fine-tuning LoRA ; elle ne suit pas
@@ -104,11 +105,13 @@ python -m harnai.webapp
 ```
 
 Un petit serveur local démarre et ouvre le navigateur sur `http://127.0.0.1:8700`.
-Interface soignée (thème **bleu nuit / blanc**, bulles arrondies, animations,
-indicateur de frappe). Les étapes d'outils s'affichent en direct ; les actions
-sensibles (commande shell, écriture) ouvrent une **modale Autoriser / Refuser**.
-L'agent **garde le fil** (mémoire de conversation) ; « Nouvelle » l'efface.
-Tout reste en local, rien n'est exposé à l'extérieur. Aucune dépendance (stdlib).
+Interface **THE WALKER** : thème **full black / blanc**, **sidebar avec l'historique
+des discussions** (plusieurs conversations, clic pour basculer), **import de fichier**
+(bouton +, enregistré dans `bac/uploads/` et prêt à être analysé/indexé), **indicateur
+d'état** (point + nombre d'outils), bulles arrondies et animations (apparition,
+points de frappe). Les étapes d'outils s'affichent en direct ; les actions sensibles
+(commande shell, écriture) ouvrent une **modale Autoriser / Refuser**.
+Chaque discussion garde sa **mémoire**. Tout reste en local. Aucune dépendance (stdlib).
 
 Ancienne fenêtre native (Tkinter) toujours disponible : `python -m harnai.app`.
 

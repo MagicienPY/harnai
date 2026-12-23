@@ -23,3 +23,7 @@ venv/
 # Divers
 .DS_Store
 *.gguf
+
+# Fichiers importes (contenu non fiable)
+bac/uploads/*
+!bac/uploads/.gitkeep

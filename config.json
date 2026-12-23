@@ -30,5 +30,6 @@
   "dl_timeout": 30,
   "dl_max_octets": 50000000,
   "dossier_telechargements": "bac/telechargements",
-  "hash_max_octets": 500000000
+  "hash_max_octets": 500000000,
+  "dossier_uploads": "bac/uploads"
 }
