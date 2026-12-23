@@ -45,6 +45,8 @@ class AppHARNAI:
         self.saisie.bind("<Return>", lambda e: self.envoyer())
         self.btn = tk.Button(bas, text="Envoyer", command=self.envoyer, width=12)
         self.btn.pack(side="left", padx=(6, 0))
+        self.btn_reset = tk.Button(bas, text="Nouvelle conv.", command=self.nouvelle, width=12)
+        self.btn_reset.pack(side="left", padx=(6, 0))
 
         self.file = queue.Queue()
         self.agent = None
@@ -97,6 +99,11 @@ class AppHARNAI:
         self._ajouter("vous", f"Vous : {q}\n")
         self.btn.config(state="disabled")
         threading.Thread(target=self._traiter, args=(q,), daemon=True).start()
+
+    def nouvelle(self):
+        if self.agent is not None:
+            self.agent.reinitialiser()
+        self._ajouter("info", "— nouvelle conversation (memoire effacee) —\n")
 
     def _traiter(self, q):
         try:

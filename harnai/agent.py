@@ -75,15 +75,27 @@ class Agent:
         # fonction (nom_outil, arguments)->bool ; par defaut, refuse par securite
         self.valider = demandeur_validation or (lambda n, a: cfg.get("auto_valider_ecriture", False))
         self.journal = journal or (lambda *a: None)
+        # memoire de conversation : liste de messages {role, content} (hors systeme)
+        self.historique = []
+        self.memoire_max = cfg.get("memoire_max_messages", 12)
 
     def _systeme(self):
         return SYSTEME + _desc_outils(self.table)
 
+    def reinitialiser(self):
+        """Oublie la conversation en cours (nouvelle session)."""
+        self.historique = []
+
+    def _memoriser(self, question, reponse):
+        self.historique.append({"role": "user", "content": question})
+        self.historique.append({"role": "assistant", "content": reponse})
+        if len(self.historique) > self.memoire_max:
+            self.historique = self.historique[-self.memoire_max:]
+
     def repondre(self, question):
-        messages = [
-            {"role": "system", "content": self._systeme()},
-            {"role": "user", "content": question},
-        ]
+        messages = ([{"role": "system", "content": self._systeme()}]
+                    + list(self.historique)
+                    + [{"role": "user", "content": question}])
         max_tours = self.cfg["max_tours"]
         appels = []  # historique (nom, args_json) pour detecter les repetitions
         for tour in range(1, max_tours + 1):
@@ -103,7 +115,9 @@ class Agent:
                 continue
 
             if "reponse_finale" in action:
-                return {"reponse": action["reponse_finale"], "tours": tour}
+                reponse = action["reponse_finale"]
+                self._memoriser(question, reponse)
+                return {"reponse": reponse, "tours": tour}
 
             nom = action.get("outil")
             args = action.get("arguments", {}) or {}
@@ -136,5 +150,6 @@ class Agent:
             messages.append({"role": "user",
                              "content": f"Resultat de {nom} :\n{obs}{consigne}"})
 
-        return {"reponse": "Limite de tours atteinte sans reponse finale.",
-                "tours": self.cfg["max_tours"]}
+        reponse = "Limite de tours atteinte sans reponse finale."
+        self._memoriser(question, reponse)
+        return {"reponse": reponse, "tours": self.cfg["max_tours"]}

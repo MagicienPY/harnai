@@ -13,6 +13,7 @@
   "scan_max_ports": 400,
   "lecture_max_octets": 20000,
   "nmap_timeout": 180,
+  "memoire_max_messages": 12,
   "base_connaissances": "harnai_data/chunks.jsonl",
   "dossier_journaux": "bac/journaux",
   "dossier_rapports": "bac/rapports",

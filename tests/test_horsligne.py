@@ -197,6 +197,53 @@ def test_lire_fichier_et_lister_dossier():
     assert "test_horsligne.py" in table["lister_dossier"]["fn"](chemin=ici)
 
 
+def _agent_memoire(cfg, table):
+    class FauxClient:
+        def __init__(self):
+            self.vus = []
+        def chat(self, messages, **k):
+            self.vus.append([m["content"] for m in messages])
+            return '{"reponse_finale":"reponse-%d"}' % len(self.vus)
+    fc = FauxClient()
+    return fc, Agent(fc, table, cfg)
+
+
+def test_memoire_reinjecte_historique():
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    fc, agent = _agent_memoire(cfg, table)
+    agent.repondre("premiere question")
+    agent.repondre("deuxieme question")
+    dernier = fc.vus[-1]  # messages vus au 2e appel
+    assert any("premiere question" in c for c in dernier)   # question precedente
+    assert any(c == "reponse-1" for c in dernier)           # reponse precedente
+    assert len(agent.historique) == 4                       # 2 echanges memorises
+
+
+def test_memoire_reinitialiser():
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    fc, agent = _agent_memoire(cfg, table)
+    agent.repondre("q1")
+    agent.reinitialiser()
+    assert agent.historique == []
+    agent.repondre("q2")
+    assert not any("q1" in c for c in fc.vus[-1])            # q1 oubliee
+
+
+def test_memoire_plafonnee():
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    fc, agent = _agent_memoire(cfg, table)
+    agent.memoire_max = 2  # ne garde qu'un echange
+    for i in range(3):
+        agent.repondre(f"question {i}")
+    assert len(agent.historique) == 2
+
+
 def test_boucle_outil_puis_reponse():
     cfg = charger()
     base = BaseConnaissances(cfg["base_connaissances"])

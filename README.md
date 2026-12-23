@@ -90,6 +90,9 @@ python -m harnai.app
 
 Fenêtre de conversation ; les actions sensibles ouvrent une boîte de dialogue
 Oui/Non. (Interface Tkinter, incluse dans Python — aucune dépendance.)
+L'agent **garde le fil** : les questions de suivi tiennent compte des échanges
+précédents. Le bouton « Nouvelle conv. » efface la mémoire. En CLI, le mode
+interactif conserve aussi la mémoire pendant la session.
 
 ### Ligne de commande
 
@@ -116,6 +119,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 - `base_connaissances` : fichier JSONL de chunks `{id,source,titre,text}`
 - `dossier_journaux` / `dossier_rapports` : dossiers du « bac à sable »
 - `web_timeout` / `cmd_timeout` : délais max (s) pour la recherche web et les commandes
+- `memoire_max_messages` : taille max de la mémoire de conversation (en messages)
 - `auto_valider_ecriture` : **laisser à `false`** (sinon écriture et commandes ne demandent plus l'accord)
 
 ## Tests
@@ -124,7 +128,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-14 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+17 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
 d'écriture, blocage de commande non validée, parsing web, exécution shell,
 boucle outil→contexte) — aucun n'appelle le LLM.
 
