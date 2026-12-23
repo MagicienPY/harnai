@@ -63,7 +63,12 @@ def main(argv=None):
     base = BaseConnaissances(cfg["base_connaissances"])
     _, table = construire(base, cfg)
     jr = (lambda *a: None) if args.silencieux else _journal
-    agent = Agent(client, table, cfg, demandeur_validation=_demander_validation, journal=jr)
+    # --auto / auto_valider_ecriture : on valide sans demander ; sinon on demande.
+    if cfg.get("auto_valider_ecriture"):
+        valideur = lambda nom, a: True  # noqa: E731
+    else:
+        valideur = _demander_validation
+    agent = Agent(client, table, cfg, demandeur_validation=valideur, journal=jr)
 
     print(f"HARNAI pret — modele={cfg['modele']}, {len(base.docs)} chunks, "
           f"{len(table)} outils.\n")
