@@ -414,6 +414,54 @@ class BoiteAOutils:
             lignes.append(f"  {code} {note}  /{chemin.lstrip('/')}")
         return "\n".join(lignes)
 
+    def detecter_secrets(self, chemin):
+        """Scanne un fichier/dossier local a la recherche de secrets exposes (apercu masque)."""
+        if not os.path.exists(chemin):
+            return f"Chemin introuvable : {chemin}"
+        if os.path.isfile(chemin):
+            fichiers = [chemin]
+            racine_rel = os.path.dirname(chemin)
+        else:
+            fichiers = []
+            for rac, dirs, fics in os.walk(chemin):
+                dirs[:] = [d for d in dirs if d not in _IGNORE_DIRS]
+                for f in fics:
+                    fichiers.append(os.path.join(rac, f))
+            racine_rel = chemin
+
+        trouvailles = []
+        scannes = 0
+        for fic in fichiers:
+            if len(trouvailles) >= 100:
+                break
+            try:
+                if os.path.getsize(fic) > 2_000_000:
+                    continue
+                with open(fic, encoding="utf-8", errors="replace") as fh:
+                    contenu = fh.read()
+            except OSError:
+                continue
+            if contenu.count("\x00") > 3:  # binaire probable
+                continue
+            scannes += 1
+            rel = os.path.relpath(fic, racine_rel) if racine_rel else os.path.basename(fic)
+            for i, ligne in enumerate(contenu.splitlines(), 1):
+                for nom, rx, grp in _MOTIFS_SECRETS:
+                    m = rx.search(ligne)
+                    if m:
+                        secret = m.group(grp) if grp else m.group(0)
+                        trouvailles.append((rel, i, nom, _masquer(secret)))
+                        break  # une alerte par ligne suffit
+                if len(trouvailles) >= 100:
+                    break
+
+        if not trouvailles:
+            return f"Aucun secret detecte ({scannes} fichier(s) scanne(s))."
+        lignes = [f"{len(trouvailles)} secret(s) potentiel(s) sur {scannes} fichier(s) :"]
+        for rel, i, nom, apercu in trouvailles:
+            lignes.append(f"  {rel}:{i}  [{nom}]  {apercu}")
+        return "\n".join(lignes)
+
     def lire_fichier(self, chemin):
         """Lit un fichier texte local (configs, sources, preuves) en lecture seule."""
         try:
@@ -473,6 +521,31 @@ class BoiteAOutils:
         if cible == base or cible.startswith(base + os.sep):
             return cible
         return None
+
+
+_IGNORE_DIRS = {".git", "node_modules", "__pycache__", ".venv", "venv", ".idea",
+                ".mypy_cache", "dist", "build", ".pytest_cache"}
+
+# (nom, regex, groupe a masquer ou None pour tout le match)
+_MOTIFS_SECRETS = [
+    ("Cle privee", re.compile(r"-----BEGIN (?:RSA |EC |OPENSSH |DSA |PGP )?PRIVATE KEY-----"), None),
+    ("AWS access key", re.compile(r"AKIA[0-9A-Z]{16}"), None),
+    ("GitHub token", re.compile(r"gh[pousr]_[A-Za-z0-9]{30,}"), None),
+    ("Slack token", re.compile(r"xox[baprs]-[0-9A-Za-z-]{10,}"), None),
+    ("Google API key", re.compile(r"AIza[0-9A-Za-z_\-]{35}"), None),
+    ("Stripe key", re.compile(r"sk_live_[0-9A-Za-z]{10,}"), None),
+    ("JWT", re.compile(r"eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}"), None),
+    ("Affectation sensible", re.compile(
+        r"(?i)(?:password|passwd|pwd|secret|api[_-]?key|access[_-]?key|token)"
+        r"\s*[:=]\s*['\"]?([^'\"\s]{6,})"), 1),
+]
+
+
+def _masquer(secret):
+    s = secret.strip().strip("'\"")
+    if len(s) <= 6:
+        return (s[:1] or "?") + "***"
+    return f"{s[:3]}***({len(s)} car.)"
 
 
 def _gravite_depuis_score(score):
@@ -718,6 +791,12 @@ SCHEMAS = [
         "nom": "enum_repertoires",
         "description": "Enumeration de repertoires/fichiers web (dirbusting) sur une cible autorisee : teste des chemins courants et liste ceux qui existent (code HTTP). 'chemins' optionnel pour une liste perso.",
         "parametres": {"url": "URL de base, ex: 'http://localhost:8080'", "chemins": "optionnel, chemins separes par virgules"},
+        "confirmation": False,
+    },
+    {
+        "nom": "detecter_secrets",
+        "description": "Scanne un fichier ou dossier local a la recherche de secrets exposes (cles AWS/Google/Stripe, tokens GitHub/Slack, JWT, cles privees, mots de passe en dur). Apercu masque.",
+        "parametres": {"chemin": "fichier ou dossier a auditer"},
         "confirmation": False,
     },
     {

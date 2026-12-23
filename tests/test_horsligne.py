@@ -294,6 +294,27 @@ def test_telecharger_fichier_local():
         httpd.shutdown()
 
 
+def test_detecter_secrets():
+    import tempfile
+    d = tempfile.mkdtemp()
+    with open(os.path.join(d, "conf.py"), "w", encoding="utf-8") as f:
+        f.write("AWS_KEY = 'AKIAIOSFODNN7EXAMPLE'\n")
+        f.write("password = SuperSecret123\n")
+        f.write("-----BEGIN RSA PRIVATE KEY-----\n")
+    with open(os.path.join(d, "propre.txt"), "w", encoding="utf-8") as f:
+        f.write("rien de sensible ici\n")
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    out = table["detecter_secrets"]["fn"](chemin=d)
+    assert "AWS access key" in out
+    assert "Affectation sensible" in out
+    assert "Cle privee" in out
+    # les secrets ne doivent jamais apparaitre en clair
+    assert "AKIAIOSFODNN7EXAMPLE" not in out
+    assert "SuperSecret123" not in out
+
+
 def test_parser_chemins():
     assert _parser_chemins("admin, login\nrobots.txt") == ["admin", "login", "robots.txt"]
     assert _parser_chemins(" , ,a") == ["a"]
