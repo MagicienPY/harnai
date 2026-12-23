@@ -1,12 +1,13 @@
 """Tests hors-ligne : RAG, parsing JSON, outils, sandbox. Aucun appel au LLM."""
 import os
+import socket
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from harnai.agent import Agent, _extraire_json  # noqa: E402
 from harnai.config import charger  # noqa: E402
-from harnai.outils import construire, _parser_ddg  # noqa: E402
+from harnai.outils import construire, _parser_ddg, _parser_ports  # noqa: E402
 from harnai.rag import BaseConnaissances  # noqa: E402
 
 
@@ -136,6 +137,46 @@ def test_executer_commande_bloquee_sans_validation():
     if existe:
         os.remove(marqueur)
     assert not existe, "la commande refusee ne doit rien executer"
+
+
+def test_parser_ports():
+    assert _parser_ports("80,443,8000-8002") == [80, 443, 8000, 8001, 8002]
+    assert _parser_ports("22, 22, 80") == [22, 80]          # dedup
+    assert _parser_ports("70000,abc,443") == [443]          # borne + non-numerique
+
+
+def test_resoudre_dns_localhost():
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    out = table["resoudre_dns"]["fn"](hote="localhost")
+    assert "127.0.0.1" in out
+
+
+def test_scan_ports_localhost():
+    """Ouvre un port d'ecoute puis verifie que le scan le voit ouvert."""
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    srv = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    srv.bind(("127.0.0.1", 0))
+    srv.listen(1)
+    port = srv.getsockname()[1]
+    try:
+        out = table["scan_ports"]["fn"](hote="127.0.0.1", ports=str(port))
+        assert f"{port}/tcp" in out and "ouvert" in out.lower()
+    finally:
+        srv.close()
+
+
+def test_lire_fichier_et_lister_dossier():
+    cfg = charger()
+    base = BaseConnaissances(cfg["base_connaissances"])
+    _, table = construire(base, cfg)
+    ici = os.path.dirname(os.path.abspath(__file__))
+    moi = os.path.join(ici, "test_horsligne.py")
+    assert "def test_lire_fichier" in table["lire_fichier"]["fn"](chemin=moi)
+    assert "test_horsligne.py" in table["lister_dossier"]["fn"](chemin=ici)
 
 
 def test_boucle_outil_puis_reponse():

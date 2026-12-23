@@ -9,6 +9,8 @@ import datetime as _dt
 import html as _html
 import os
 import re
+import socket
+import ssl
 import subprocess
 import urllib.parse
 import urllib.request
@@ -23,6 +25,11 @@ class BoiteAOutils:
         self.dossier_rapports = cfg["dossier_rapports"]
         self.web_timeout = cfg.get("web_timeout", 12)
         self.cmd_timeout = cfg.get("cmd_timeout", 30)
+        self.net_timeout = cfg.get("net_timeout", 6)
+        self.http_timeout = cfg.get("http_timeout", 12)
+        self.scan_timeout = cfg.get("scan_timeout", 0.6)
+        self.scan_max_ports = cfg.get("scan_max_ports", 400)
+        self.lecture_max = cfg.get("lecture_max_octets", 20000)
         os.makedirs(self.dossier_rapports, exist_ok=True)
 
     # ------------------------------------------------------------------ outils
@@ -122,6 +129,157 @@ class BoiteAOutils:
             lignes.append(f"[{i}] {titre}\n{snippet}\n{lien}")
         return "\n\n".join(lignes)
 
+    def resoudre_dns(self, hote):
+        """Resolution DNS d'un hote : adresses IP (A/AAAA) et nom canonique."""
+        hote = hote.strip().replace("http://", "").replace("https://", "").split("/")[0]
+        try:
+            nom, alias, ips = socket.gethostbyname_ex(hote)
+        except Exception as e:  # noqa: BLE001
+            return f"Resolution impossible pour '{hote}' : {e}"
+        lignes = [f"hote={hote}", f"canonique={nom}"]
+        if alias:
+            lignes.append("alias=" + ", ".join(alias))
+        lignes.append("IPv4=" + ", ".join(ips))
+        try:
+            v6 = sorted({i[4][0] for i in socket.getaddrinfo(hote, None, socket.AF_INET6)})
+            if v6:
+                lignes.append("IPv6=" + ", ".join(v6))
+        except OSError:
+            pass
+        return "\n".join(lignes)
+
+    def whois_domaine(self, domaine):
+        """Interrogation WHOIS (port 43) d'un domaine ou d'une IP, via le serveur referent."""
+        domaine = domaine.strip().replace("http://", "").replace("https://", "").split("/")[0]
+
+        def _q(serveur, requete):
+            with socket.create_connection((serveur, 43), timeout=self.net_timeout) as s:
+                s.sendall((requete + "\r\n").encode())
+                morceaux = []
+                while True:
+                    b = s.recv(4096)
+                    if not b:
+                        break
+                    morceaux.append(b)
+            return b"".join(morceaux).decode("utf-8", "replace")
+
+        try:
+            ref = _q("whois.iana.org", domaine)
+        except Exception as e:  # noqa: BLE001
+            return f"WHOIS indisponible ({e})."
+        sortie = ref
+        m = re.search(r"refer:\s*(\S+)", ref)
+        if m:
+            try:
+                sortie = _q(m.group(1), domaine)
+            except Exception:  # noqa: BLE001
+                pass
+        return sortie.strip()[:3500] or "(reponse WHOIS vide)"
+
+    def entetes_http(self, url):
+        """Recupere le code de statut et les en-tetes HTTP(S) d'une URL (reconnaissance)."""
+        if not url.startswith(("http://", "https://")):
+            url = "http://" + url
+        req = urllib.request.Request(url, method="GET",
+                                     headers={"User-Agent": "Mozilla/5.0 (compatible; HARNAI/1.0)"})
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE  # recon : on ne bloque pas sur un certif invalide
+        try:
+            with urllib.request.urlopen(req, timeout=self.http_timeout, context=ctx) as r:
+                statut = r.status
+                entetes = r.getheaders()
+        except urllib.error.HTTPError as e:
+            statut = e.code
+            entetes = list(e.headers.items())
+        except Exception as e:  # noqa: BLE001
+            return f"Requete impossible vers {url} : {e}"
+        interessants = ("Server", "X-Powered-By", "Content-Type", "Location",
+                        "Set-Cookie", "Strict-Transport-Security", "Content-Security-Policy",
+                        "X-Frame-Options", "X-Content-Type-Options")
+        lignes = [f"URL={url}", f"statut={statut}"]
+        for k, v in entetes:
+            marque = " *" if k in interessants else ""
+            lignes.append(f"{k}: {v}{marque}")
+        return "\n".join(lignes)
+
+    def requete_http(self, url):
+        """GET d'une URL : renvoie le statut et un extrait du corps (test d'application web)."""
+        if not url.startswith(("http://", "https://")):
+            url = "http://" + url
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0 (compatible; HARNAI/1.0)"})
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        try:
+            with urllib.request.urlopen(req, timeout=self.http_timeout, context=ctx) as r:
+                statut = r.status
+                corps = r.read(self.lecture_max).decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            statut = e.code
+            corps = e.read(self.lecture_max).decode("utf-8", "replace")
+        except Exception as e:  # noqa: BLE001
+            return f"Requete impossible vers {url} : {e}"
+        return f"statut={statut}\n{corps.strip()}"
+
+    def scan_ports(self, hote, ports=None):
+        """Scan TCP connect des ports d'un hote (utile sur localhost / cible autorisee)."""
+        hote = hote.strip().replace("http://", "").replace("https://", "").split("/")[0]
+        communs = [21, 22, 23, 25, 53, 80, 110, 135, 139, 143, 443, 445, 993, 995,
+                   1433, 1521, 3000, 3306, 3389, 5000, 5432, 5900, 6379, 8000, 8080,
+                   8443, 9000, 9200, 27017]
+        if ports:
+            liste = _parser_ports(ports)
+        else:
+            liste = communs
+        liste = liste[:self.scan_max_ports]
+        try:
+            ip = socket.gethostbyname(hote)
+        except Exception as e:  # noqa: BLE001
+            return f"Hote '{hote}' non resolu : {e}"
+        ouverts = []
+        for p in liste:
+            s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            s.settimeout(self.scan_timeout)
+            try:
+                if s.connect_ex((ip, p)) == 0:
+                    svc = _SERVICES.get(p, "?")
+                    ouverts.append(f"{p}/tcp ({svc})")
+            except OSError:
+                pass
+            finally:
+                s.close()
+        tete = f"{hote} ({ip}) — {len(liste)} ports testes"
+        if not ouverts:
+            return tete + "\nAucun port ouvert detecte."
+        return tete + "\nPorts ouverts :\n- " + "\n- ".join(ouverts)
+
+    def lire_fichier(self, chemin):
+        """Lit un fichier texte local (configs, sources, preuves) en lecture seule."""
+        try:
+            if os.path.getsize(chemin) > 2_000_000:
+                return f"Fichier trop volumineux (> 2 Mo) : {chemin}"
+            with open(chemin, encoding="utf-8", errors="replace") as f:
+                data = f.read(self.lecture_max)
+        except Exception as e:  # noqa: BLE001
+            return f"Lecture impossible : {e}"
+        return data if data.strip() else "(fichier vide)"
+
+    def lister_dossier(self, chemin="."):
+        """Liste le contenu d'un dossier local (nom, taille, type)."""
+        try:
+            entrees = sorted(os.scandir(chemin), key=lambda e: e.name)
+        except Exception as e:  # noqa: BLE001
+            return f"Acces impossible : {e}"
+        lignes = []
+        for e in entrees[:300]:
+            try:
+                t = "DIR " if e.is_dir() else f"{e.stat().st_size:>10}"
+            except OSError:
+                t = "   ?   "
+            lignes.append(f"{t}  {e.name}")
+        return f"{chemin} ({len(entrees)} entrees)\n" + "\n".join(lignes)
+
     def executer_commande(self, commande):
         """Execute une commande shell (lecture/diagnostic). ECRITURE -> validation humaine."""
         try:
@@ -155,6 +313,38 @@ class BoiteAOutils:
         if cible == base or cible.startswith(base + os.sep):
             return cible
         return None
+
+
+_SERVICES = {
+    21: "ftp", 22: "ssh", 23: "telnet", 25: "smtp", 53: "dns", 80: "http",
+    110: "pop3", 135: "msrpc", 139: "netbios", 143: "imap", 443: "https",
+    445: "smb", 993: "imaps", 995: "pop3s", 1433: "mssql", 1521: "oracle",
+    3000: "node/dev", 3306: "mysql", 3389: "rdp", 5000: "dev/flask", 5432: "postgres",
+    5900: "vnc", 6379: "redis", 8000: "http-alt", 8080: "http-alt", 8443: "https-alt",
+    9000: "http-alt", 9200: "elastic", 27017: "mongodb",
+}
+
+
+def _parser_ports(spec):
+    """'80,443,8000-8010' -> liste d'entiers (dedupliquee, bornee a 65535)."""
+    ports = []
+    for bloc in str(spec).replace(" ", "").split(","):
+        if not bloc:
+            continue
+        if "-" in bloc:
+            try:
+                a, b = bloc.split("-", 1)
+                ports.extend(range(int(a), int(b) + 1))
+            except ValueError:
+                continue
+        elif bloc.isdigit():
+            ports.append(int(bloc))
+    vus, uniques = set(), []
+    for p in ports:
+        if 0 < p <= 65535 and p not in vus:
+            vus.add(p)
+            uniques.append(p)
+    return uniques
 
 
 def _parser_ddg(page):
@@ -215,6 +405,48 @@ SCHEMAS = [
         "nom": "chercher_web",
         "description": "Recherche sur le web (DuckDuckGo) pour completer la base interne avec des informations a jour. A croiser avec chercher_procedure.",
         "parametres": {"question": "texte de la recherche web"},
+        "confirmation": False,
+    },
+    {
+        "nom": "resoudre_dns",
+        "description": "Resolution DNS d'un hote (adresses IPv4/IPv6, nom canonique). Reconnaissance.",
+        "parametres": {"hote": "nom d'hote ou domaine, ex: 'localhost' ou 'exemple.com'"},
+        "confirmation": False,
+    },
+    {
+        "nom": "whois_domaine",
+        "description": "Interrogation WHOIS d'un domaine ou d'une IP (proprietaire, dates, serveurs).",
+        "parametres": {"domaine": "domaine ou adresse IP"},
+        "confirmation": False,
+    },
+    {
+        "nom": "entetes_http",
+        "description": "Recupere le code de statut et les en-tetes HTTP(S) d'une URL (fingerprint serveur, cookies, en-tetes de securite).",
+        "parametres": {"url": "URL ou hote, ex: 'http://localhost:8080'"},
+        "confirmation": False,
+    },
+    {
+        "nom": "requete_http",
+        "description": "GET d'une URL : statut + extrait du corps (inspection d'une application web).",
+        "parametres": {"url": "URL a recuperer"},
+        "confirmation": False,
+    },
+    {
+        "nom": "scan_ports",
+        "description": "Scan TCP connect des ports d'un hote (ports communs par defaut). Utile sur localhost ou une cible autorisee.",
+        "parametres": {"hote": "hote a scanner", "ports": "optionnel, ex: '80,443,8000-8100'"},
+        "confirmation": False,
+    },
+    {
+        "nom": "lire_fichier",
+        "description": "Lit un fichier texte local en lecture seule (config, source, preuve).",
+        "parametres": {"chemin": "chemin du fichier"},
+        "confirmation": False,
+    },
+    {
+        "nom": "lister_dossier",
+        "description": "Liste le contenu d'un dossier local (noms, tailles, type).",
+        "parametres": {"chemin": "chemin du dossier (defaut: dossier courant)"},
         "confirmation": False,
     },
     {

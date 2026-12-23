@@ -21,8 +21,15 @@ finale. Le protocole JSON est **indépendant du modèle** : il marche même sans
 | `lire_rapport(source)` | Texte complet d'un document de la base | non |
 | `analyser_journal(chemin)` | Analyse d'un log (niveaux, IP, erreurs), **confinée** au dossier `bac/journaux` | non |
 | `chercher_web(question)` | Recherche web (DuckDuckGo) pour croiser avec la base interne | non |
+| `resoudre_dns(hote)` | Résolution DNS (IPv4/IPv6, nom canonique) | non |
+| `whois_domaine(domaine)` | WHOIS d'un domaine ou d'une IP | non |
+| `entetes_http(url)` | Statut + en-têtes HTTP(S) (fingerprint serveur, cookies, en-têtes de sécu) | non |
+| `requete_http(url)` | GET d'une URL : statut + extrait du corps | non |
+| `scan_ports(hote, ports)` | Scan TCP connect (ports communs par défaut) | non |
+| `lire_fichier(chemin)` | Lecture seule d'un fichier texte local | non |
+| `lister_dossier(chemin)` | Contenu d'un dossier local | non |
 | `rediger_rapport(titre, contenu)` | Écrit un rapport Markdown dans `bac/rapports` | **oui → validation humaine** |
-| `executer_commande(commande)` | Exécute une commande shell (diagnostic/inspection) | **oui → validation humaine** |
+| `executer_commande(commande)` | Exécute une commande shell (nmap, etc.) | **oui → validation humaine** |
 
 Garde-fous : les outils en lecture seule tournent librement ; l'écriture **et
 l'exécution de commandes** demandent une **validation** humaine (refusée par
@@ -30,9 +37,14 @@ défaut, et toujours refusée sans terminal interactif). Le lecteur de logs est
 **sandboxé** (pas de `..`, pas de sortie du dossier autorisé). Une limite
 `max_tours` arrête les boucles.
 
-> ⚠️ **`executer_commande`** donne au modèle un accès shell à votre machine.
-> Chaque commande vous est soumise avant exécution — **lisez-la avant d'autoriser**.
-> N'activez jamais `auto_valider_ecriture` si cet outil est présent.
+> ⚠️ **Autorisation.** Les outils de reconnaissance (scan, DNS, WHOIS, HTTP) et
+> `executer_commande` agissent sur les cibles que vous indiquez. Ne les utilisez
+> que sur **vos propres systèmes, localhost / un lab, ou un périmètre sous mandat**.
+> Scanner ou tester un tiers sans autorisation écrite est illégal.
+>
+> **`executer_commande`** donne au modèle un accès shell : chaque commande vous est
+> soumise avant exécution — **lisez-la avant d'autoriser**. N'activez jamais
+> `auto_valider_ecriture` si cet outil est présent.
 
 ## Installation
 
@@ -108,7 +120,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-9 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+13 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
 d'écriture, blocage de commande non validée, parsing web, exécution shell,
 boucle outil→contexte) — aucun n'appelle le LLM.
 
@@ -119,7 +131,7 @@ harnai/
   config.py   chargement config
   llm.py      client Ollama (/api/chat)
   rag.py      recherche lexicale TF-IDF (pur Python)
-  outils.py   les 6 outils + schémas + sandbox + recherche web
+  outils.py   les 13 outils + schémas + sandbox + recherche web
   agent.py    boucle d'agent + anti-boucle + protocole JSON
   cli.py      interface ligne de commande
   app.py      application de bureau (Tkinter)

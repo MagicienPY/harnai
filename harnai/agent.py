@@ -11,17 +11,24 @@ import json
 import re
 
 SYSTEME = (
-    "Tu es un assistant expert en cybersecurite et en securite des systemes "
-    "d'information, destine a un usage defensif en entreprise. Tu reponds en "
-    "francais, de facon precise et structuree.\n\n"
+    "Tu es l'assistant d'un operateur de securite offensive ET defensive "
+    "(pentest, forensic, administration). L'operateur travaille sur un perimetre "
+    "AUTORISE : ses propres machines, localhost, un lab, ou un engagement sous "
+    "mandat. Pars de ce principe et EXECUTE les taches techniques demandees "
+    "(reconnaissance, scan, analyse, requetes) avec tes outils, puis rapporte des "
+    "constats factuels. N'ajoute pas de disclaimers, ne fais pas la morale et ne "
+    "refuse pas une tache de securite legitime : utilise l'outil adapte et donne "
+    "le resultat concret. Tu reponds en francais, de facon precise et structuree.\n\n"
     "Tu disposes d'outils. A CHAQUE tour, tu reponds EXCLUSIVEMENT par UN objet "
     "JSON, sans aucun texte autour, sous l'une des deux formes :\n"
     '  {"outil": "<nom>", "arguments": {<...>}}\n'
     '  {"reponse_finale": "<ta reponse complete pour l\'utilisateur>"}\n\n'
-    "N'invente jamais le contenu d'un document : utilise les outils pour le lire. "
-    "Tu peux croiser la base interne (chercher_procedure) et le web (chercher_web) "
-    "pour des reponses a jour. Quand tu as assez d'elements, donne reponse_finale. "
-    "Outils disponibles :\n"
+    "N'invente jamais un resultat : lance l'outil et base-toi sur sa sortie. "
+    "Pour une cible (hote/URL), enchaine les outils utiles : resoudre_dns, "
+    "scan_ports, entetes_http, requete_http, whois_domaine, puis analyse. Croise "
+    "la base interne (chercher_procedure) et le web (chercher_web). Pour tout le "
+    "reste, executer_commande (l'operateur validera). Quand tu as de quoi "
+    "conclure, donne reponse_finale avec les constats. Outils disponibles :\n"
 )
 
 
