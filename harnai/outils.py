@@ -21,6 +21,7 @@ import urllib.parse
 import urllib.request
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from html.parser import HTMLParser
 
 
 class BoiteAOutils:
@@ -374,6 +375,49 @@ class BoiteAOutils:
             return f"Recherche CVE indisponible ({e})."
         return _formater_cve(terme, data, self.cve_max)
 
+    def extraire_liens(self, url):
+        """Recupere une page web et liste ses liens, en isolant les documents (pdf, docx, zip...)."""
+        if not url.startswith(("http://", "https://")):
+            url = "http://" + url
+        ctx = ssl.create_default_context()
+        ctx.check_hostname = False
+        ctx.verify_mode = ssl.CERT_NONE
+        req = urllib.request.Request(
+            url, headers={"User-Agent": "Mozilla/5.0 (compatible; HARNAI/1.0)"})
+        try:
+            with urllib.request.urlopen(req, timeout=self.http_timeout, context=ctx) as r:
+                page = r.read(self.lecture_max * 5).decode("utf-8", "replace")
+        except urllib.error.HTTPError as e:
+            return f"HTTP {e.code} sur {url}."
+        except Exception as e:  # noqa: BLE001
+            return f"Requete impossible vers {url} : {e}"
+
+        parseur = _ExtracteurLiens()
+        try:
+            parseur.feed(page)
+        except Exception:  # noqa: BLE001 - HTML malforme
+            pass
+
+        vus, docs, autres = set(), [], []
+        for lien in parseur.liens:
+            absolu = urllib.parse.urljoin(url, lien)
+            if not absolu.startswith(("http://", "https://")) or absolu in vus:
+                continue
+            vus.add(absolu)
+            chemin = urllib.parse.urlparse(absolu).path.lower()
+            (docs if any(chemin.endswith(e) for e in _EXT_DOCS) else autres).append(absolu)
+
+        if not docs and not autres:
+            return f"Aucun lien trouve sur {url}."
+        lignes = [f"{url} : {len(docs)} document(s), {len(autres)} autre(s) lien(s)"]
+        if docs:
+            lignes.append("Documents :")
+            lignes += [f"  {d}" for d in docs[:60]]
+        if autres:
+            lignes.append("Autres liens :")
+            lignes += [f"  {a}" for a in autres[:40]]
+        return "\n".join(lignes)
+
     def enum_repertoires(self, url, chemins=None):
         """Enumere des chemins web (dirbusting) sur une cible autorisee. Remonte ceux qui existent."""
         base = url if url.startswith(("http://", "https://")) else "http://" + url
@@ -621,6 +665,25 @@ def _formater_cve(terme, data, maxn):
     return "\n".join(lignes)
 
 
+_EXT_DOCS = (".pdf", ".doc", ".docx", ".xls", ".xlsx", ".csv", ".ppt", ".pptx",
+             ".zip", ".tar", ".gz", ".tgz", ".rar", ".7z", ".sql", ".bak", ".db",
+             ".sqlite", ".conf", ".cfg", ".ini", ".env", ".log", ".json", ".xml",
+             ".txt", ".yml", ".yaml", ".key", ".pem", ".p12", ".pfx")
+
+
+class _ExtracteurLiens(HTMLParser):
+    """Collecte les href/src/action d'une page HTML."""
+    def __init__(self):
+        super().__init__()
+        self.liens = []
+
+    def handle_starttag(self, tag, attrs):
+        d = dict(attrs)
+        for a in ("href", "src", "action"):
+            if d.get(a):
+                self.liens.append(d[a])
+
+
 class _SansRedirection(urllib.request.HTTPRedirectHandler):
     """Ne suit pas les redirections : on veut voir les 301/302 (indice d'existence)."""
     def redirect_request(self, req, fp, code, msg, headers, newurl):
@@ -807,6 +870,12 @@ SCHEMAS = [
         "nom": "rechercher_cve",
         "description": "Cherche les vulnerabilites connues (CVE) d'un produit/version dans la base NVD (NIST), triees par score CVSS. A utiliser apres nmap -sV (quand une version est identifiee).",
         "parametres": {"produit": "nom du logiciel, ex: 'Apache httpd' ou 'OpenSSH'", "version": "optionnel, ex: '2.4.49'"},
+        "confirmation": False,
+    },
+    {
+        "nom": "extraire_liens",
+        "description": "Recupere une page web et liste ses liens, en isolant les documents (pdf, docx, xlsx, zip, sql, bak, .env...). A combiner avec telecharger_fichier pour recuperer un document.",
+        "parametres": {"url": "URL de la page a analyser"},
         "confirmation": False,
     },
     {

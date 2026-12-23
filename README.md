@@ -26,6 +26,7 @@ finale. Le protocole JSON est **indépendant du modèle** : il marche même sans
 | `entetes_http(url)` | Statut + en-têtes HTTP(S) (fingerprint serveur, cookies, en-têtes de sécu) | non |
 | `requete_http(url)` | GET d'une URL : statut + extrait du corps | non |
 | `telecharger_fichier(url, nom)` | Récupère un fichier depuis une URL vers `bac/telechargements/` (confiné, plafonné, non exécuté) | non |
+| `extraire_liens(url)` | Récupère une page et liste ses liens, en isolant les documents (pdf, docx, zip, sql, .env…) | non |
 | `scan_ports(hote, ports)` | Scan TCP connect (ports communs par défaut) | non |
 | `nmap_scan(cible, options)` | Scan nmap (ports/services/versions) si nmap est installé | non |
 | `enum_repertoires(url, chemins)` | Énumération de répertoires web (dirbusting) : liste les chemins existants | non |
@@ -157,7 +158,7 @@ le corpus de développement n'est pas inclus dans ce dépôt).
 python tests/test_horsligne.py
 ```
 
-29 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
+30 tests hors-ligne (RAG, parsing JSON, sandbox anti-évasion, refus et approbation
 d'écriture, blocage de commande non validée, parsing web, exécution shell,
 boucle outil→contexte) — aucun n'appelle le LLM.
 
@@ -168,7 +169,7 @@ harnai/
   config.py   chargement config
   llm.py      client Ollama (/api/chat)
   rag.py      recherche lexicale TF-IDF (pur Python)
-  outils.py   les 20 outils + schémas + sandbox + recherche web
+  outils.py   les 21 outils + schémas + sandbox + recherche web
   agent.py    boucle d'agent + anti-boucle + protocole JSON
   cli.py      interface ligne de commande
   ingest.py   ingestion de documents dans la base RAG

@@ -254,6 +254,42 @@ def test_formater_cve_tri_et_cvss():
     assert _formater_cve("rien", {"vulnerabilities": []}, 8).startswith("Aucune CVE")
 
 
+def test_extraire_liens_local():
+    import functools
+    import http.server
+    import socketserver
+    import tempfile
+    import threading
+
+    src = tempfile.mkdtemp()
+    with open(os.path.join(src, "rapport.pdf"), "w") as f:
+        f.write("%PDF-1.4 faux")
+    with open(os.path.join(src, "index.html"), "w", encoding="utf-8") as f:
+        f.write('<a href="rapport.pdf">rapport</a> '
+                '<a href="/page2.html">page2</a> '
+                '<a href="https://exemple.org/externe">ext</a>')
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+    handler = functools.partial(Quiet, directory=src)
+    httpd = socketserver.TCPServer(("127.0.0.1", 0), handler)
+    port = httpd.server_address[1]
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    try:
+        cfg = charger()
+        base = BaseConnaissances(cfg["base_connaissances"])
+        _, table = construire(base, cfg)
+        out = table["extraire_liens"]["fn"](url=f"http://127.0.0.1:{port}/")
+        assert "rapport.pdf" in out          # document detecte
+        assert "Documents" in out
+        assert "page2.html" in out           # lien relatif resolu
+        assert "exemple.org/externe" in out  # lien externe liste
+    finally:
+        httpd.shutdown()
+
+
 def test_telecharger_fichier_local():
     import functools
     import http.server
